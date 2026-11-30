@@ -71,9 +71,8 @@ export class BookingsService {
         skip,
         take: limit,
         orderBy: [
-          { actualCheckInAt: { sort: 'desc', nulls: 'last' } },
-          { checkInDate: 'desc' },
           { createdAt: 'desc' },
+          { checkInDate: 'desc' },
         ],
         include: {
           primaryGuest: true,

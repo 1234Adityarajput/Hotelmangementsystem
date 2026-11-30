@@ -102,6 +102,22 @@ export default function BookingsPage() {
     notes: "",
   });
 
+  const getBookingSortTime = (b: any): number => {
+    if (b?.createdAt) {
+      const t = new Date(b.createdAt).getTime();
+      if (!isNaN(t)) return t;
+    }
+    if (b?.actualCheckInAt) {
+      const t = new Date(b.actualCheckInAt).getTime();
+      if (!isNaN(t)) return t;
+    }
+    if (b?.checkInDate) {
+      const t = new Date(b.checkInDate).getTime();
+      if (!isNaN(t)) return t;
+    }
+    return 0;
+  };
+
   const fetchBookings = async () => {
     try {
       setLoading(true);
@@ -111,7 +127,12 @@ export default function BookingsPage() {
         page,
         limit: 15,
       });
-      setBookings(res.items);
+      const sorted = (res.items || []).slice().sort((a: any, b: any) => {
+        const timeDiff = getBookingSortTime(b) - getBookingSortTime(a);
+        if (timeDiff !== 0) return timeDiff;
+        return String(b.bookingNumber || "").localeCompare(String(a.bookingNumber || ""));
+      });
+      setBookings(sorted);
       setTotal(res.total);
       setTotalPages(res.totalPages);
     } catch (err) {
@@ -196,6 +217,7 @@ export default function BookingsPage() {
       await bookingsService.create(bookingForm);
       toast.success("Reservation created successfully");
       setCreateModalOpen(false);
+      setPage(1);
       fetchBookings();
     } catch (err: any) {
       toast.error(err.response?.data?.message || "Failed to create reservation");
@@ -528,18 +550,24 @@ export default function BookingsPage() {
     }
   };
 
-  const filteredHistoryItems = (historyData?.items || []).filter((item: any) => {
-    if (historyFilter === "ACTIVE" && item.isDeleted) return false;
-    if (historyFilter === "DELETED" && !item.isDeleted) return false;
-    if (!historySearch.trim()) return true;
-    const q = historySearch.toLowerCase();
-    return (
-      item.bookingNumber?.toLowerCase().includes(q) ||
-      item.primaryGuest?.fullName?.toLowerCase().includes(q) ||
-      item.primaryGuest?.mobileNumber?.includes(q) ||
-      item.room?.roomNumber?.toLowerCase().includes(q)
-    );
-  });
+  const filteredHistoryItems = (historyData?.items || [])
+    .filter((item: any) => {
+      if (historyFilter === "ACTIVE" && item.isDeleted) return false;
+      if (historyFilter === "DELETED" && !item.isDeleted) return false;
+      if (!historySearch.trim()) return true;
+      const q = historySearch.toLowerCase();
+      return (
+        item.bookingNumber?.toLowerCase().includes(q) ||
+        item.primaryGuest?.fullName?.toLowerCase().includes(q) ||
+        item.primaryGuest?.mobileNumber?.includes(q) ||
+        item.room?.roomNumber?.toLowerCase().includes(q)
+      );
+    })
+    .sort((a: any, b: any) => {
+      const timeDiff = getBookingSortTime(b) - getBookingSortTime(a);
+      if (timeDiff !== 0) return timeDiff;
+      return String(b.bookingNumber || "").localeCompare(String(a.bookingNumber || ""));
+    });
 
   // Calculate nights
   const calculatedNights = Math.max(
@@ -763,26 +791,88 @@ export default function BookingsPage() {
 
           {/* Pagination */}
           {totalPages > 1 && (
-            <div className="p-4 border-t border-[#E8DDD8] flex items-center justify-between text-xs">
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={page <= 1}
-                onClick={() => setPage((p) => Math.max(1, p - 1))}
-              >
-                Previous
-              </Button>
-              <span className="text-[#82747A]">
-                Page {page} of {totalPages}
-              </span>
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={page >= totalPages}
-                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-              >
-                Next
-              </Button>
+            <div className="p-3 sm:p-4 border-t border-[#E8DDD8] bg-[#FDFBF7] flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-[#82747A]">
+              <div className="flex items-center gap-2 font-medium">
+                <span>
+                  Showing{" "}
+                  <strong className="text-[#59283A]">
+                    {total === 0 ? 0 : (page - 1) * 15 + 1}
+                  </strong>
+                  –
+                  <strong className="text-[#59283A]">
+                    {Math.min(page * 15, total)}
+                  </strong>{" "}
+                  of <strong className="text-[#59283A]">{total}</strong> reservations
+                </span>
+                <span className="text-[#C4A06A]">•</span>
+                <span>
+                  Page <strong className="text-[#59283A]">{page}</strong> of{" "}
+                  <strong className="text-[#59283A]">{totalPages}</strong>
+                </span>
+              </div>
+
+              <div className="flex items-center gap-1.5 flex-wrap justify-center">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={page <= 1 || loading}
+                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                  className="h-8 px-2.5 border-[#E8DDD8] text-[#59283A] hover:bg-[#F5F0EA] disabled:opacity-40"
+                  title="Previous Page"
+                >
+                  <ChevronLeft className="w-4 h-4 mr-1 text-[#C4A06A]" />
+                  Prev
+                </Button>
+
+                {/* Numeric Page Buttons */}
+                <div className="flex items-center gap-1">
+                  {Array.from({ length: totalPages }, (_, i) => i + 1).map((p) => {
+                    if (
+                      totalPages > 7 &&
+                      p !== 1 &&
+                      p !== totalPages &&
+                      Math.abs(p - page) > 2
+                    ) {
+                      if (p === 2 || p === totalPages - 1) {
+                        return (
+                          <span key={p} className="px-1 text-slate-400">
+                            ...
+                          </span>
+                        );
+                      }
+                      return null;
+                    }
+
+                    const isActive = p === page;
+                    return (
+                      <button
+                        key={p}
+                        onClick={() => setPage(p)}
+                        disabled={loading}
+                        className={`min-w-8 h-8 px-2 text-xs font-semibold rounded-md transition-all ${
+                          isActive
+                            ? "bg-[#59283A] text-white shadow-xs"
+                            : "text-[#59283A] hover:bg-[#F5F0EA] border border-[#E8DDD8]"
+                        }`}
+                      >
+                        {p}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={page >= totalPages || loading}
+                  onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                  className="h-8 px-2.5 border-[#E8DDD8] text-[#59283A] hover:bg-[#F5F0EA] disabled:opacity-40"
+                  title="Next Page"
+                >
+                  Next
+                  <ChevronRight className="w-4 h-4 ml-1 text-[#C4A06A]" />
+                </Button>
+              </div>
             </div>
           )}
         </CardContent>
