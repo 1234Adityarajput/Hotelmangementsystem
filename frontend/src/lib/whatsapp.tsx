@@ -9,12 +9,20 @@ export function formatWhatsAppNumber(phone?: string | null): string {
   let digits = phone.replace(/\D/g, "");
   if (!digits) return "";
 
+  // If duplicate country code was entered e.g. 91919876543210 (14 digits)
+  if (digits.length === 14 && digits.startsWith("9191")) {
+    digits = digits.slice(2);
+  }
+
   if (digits.length === 10) {
     // Standard 10-digit Indian mobile number
     digits = "91" + digits;
   } else if (digits.length === 11 && digits.startsWith("0")) {
-    // 0-prefixed Indian mobile number
+    // 0-prefixed Indian mobile number (e.g. 09876543210)
     digits = "91" + digits.slice(1);
+  } else if (digits.length === 13 && digits.startsWith("910")) {
+    // 91 with a leading trunk zero (e.g. 9109876543210)
+    digits = "91" + digits.slice(3);
   }
   return digits;
 }

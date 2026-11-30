@@ -31,7 +31,7 @@ import {
   getWhatsAppInvoiceMessage,
   InvoiceWhatsAppParams,
 } from "@/lib/whatsapp";
-import { InvoicePdfData, downloadInvoicePdf, generateInvoicePdfBlob } from "@/lib/invoice-pdf";
+import { InvoicePdfData, downloadInvoicePdf } from "@/lib/invoice-pdf";
 import { ReceiptDesignConfig } from "@/types";
 
 export interface WhatsAppShareModalProps {
@@ -107,53 +107,26 @@ export function WhatsAppShareModal({
     }
   };
 
-  // Handle Primary WhatsApp Share (with PDF attachment or auto-download)
+  // Handle Primary WhatsApp Share (Directly opens chat with customer number & downloads PDF)
   const handleShareWhatsApp = async () => {
-    if (!isPhoneValid) {
+    const cleanPhone = formatWhatsAppNumber(recipientNumber);
+    if (!cleanPhone || cleanPhone.length < 10) {
       toast.error("Please enter a valid 10-digit customer mobile number");
       return;
     }
 
     setIsProcessing(true);
     try {
-      // 1. Generate the official PDF Blob & File
-      const { file } = await generateInvoicePdfBlob(pdfData, config);
-
-      // 2. Check if browser supports Web Share API with files (Mobile devices / modern tablets)
-      let sharedDirectly = false;
-      if (typeof navigator !== "undefined" && typeof navigator.canShare === "function") {
-        try {
-          if (navigator.canShare({ files: [file] })) {
-            await navigator.share({
-              files: [file],
-              title: `${pdfData.hotelName || "Hotel Radha Palace"} - ${pdfData.referenceNumber}`,
-              text: customMessage,
-            });
-            sharedDirectly = true;
-            toast.success("Invoice PDF & message shared to WhatsApp!");
-            onOpenChange(false);
-            return;
-          }
-        } catch (shareErr: any) {
-          // User might have cancelled share dialog, or fell back to web
-          if (shareErr.name === "AbortError") {
-            setIsProcessing(false);
-            return;
-          }
-        }
-      }
-
-      // 3. Desktop / Browser Fallback:
-      // A) Download the PDF file to user's computer
+      // 1. Download official PDF to user's computer
       await downloadInvoicePdf(pdfData, config);
 
-      // B) Open WhatsApp Web / App directly to the customer's chat with message
-      const waUrl = getWhatsAppUrl(recipientNumber, customMessage);
+      // 2. Open WhatsApp directly to customer's chat with pre-filled message
+      const waUrl = getWhatsAppUrl(cleanPhone, customMessage);
       window.open(waUrl, "_blank", "noopener,noreferrer");
 
       toast.success(
-        `PDF downloaded! WhatsApp opened for ${pdfData.guestName || "Guest"}. Simply attach ${fileName} in chat.`,
-        { duration: 6000 }
+        `PDF downloaded! WhatsApp chat opened with ${pdfData.guestName || "customer"}. Just click send!`,
+        { duration: 5000 }
       );
 
       onOpenChange(false);
@@ -228,8 +201,14 @@ export function WhatsAppShareModal({
                 +91
               </span>
               <Input
-                value={recipientNumber.replace(/^\+?91/, "")}
-                onChange={(e) => setRecipientNumber(e.target.value)}
+                value={recipientNumber.replace(/^\+?91/, "").replace(/^0/, "")}
+                onChange={(e) => {
+                  let val = e.target.value.replace(/\D/g, "");
+                  if (val.length > 10 && val.startsWith("91")) {
+                    val = val.slice(2);
+                  }
+                  setRecipientNumber(val);
+                }}
                 placeholder="e.g. 9876543210"
                 className="pl-11 h-9 text-xs font-mono font-bold tracking-wider border-[#E8DDD8]"
               />
