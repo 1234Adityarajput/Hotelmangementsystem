@@ -499,19 +499,41 @@ export default function AutomaticBillingPage() {
     }
   };
 
-  const filteredHistoryItems = (historyData?.items || []).filter((item: any) => {
-    if (historyFilter === "ACTIVE" && item.isDeleted) return false;
-    if (historyFilter === "DELETED" && !item.isDeleted) return false;
-    if (!historySearch.trim()) return true;
-    const q = historySearch.toLowerCase();
-    return (
-      item.invoiceNumber?.toLowerCase().includes(q) ||
-      item.bookingNumber?.toLowerCase().includes(q) ||
-      item.guestName?.toLowerCase().includes(q) ||
-      item.guestMobile?.includes(q) ||
-      item.roomNumber?.toLowerCase().includes(q)
-    );
-  });
+  const getBillingCheckInSortTime = (item: any): number => {
+    if (item?.actualCheckInAt) {
+      const t = new Date(item.actualCheckInAt).getTime();
+      if (!isNaN(t)) return t;
+    }
+    if (item?.checkInDate) {
+      if (item?.checkInTime) {
+        const parsed = new Date(`${String(item.checkInDate).split("T")[0]} ${item.checkInTime}`);
+        if (!isNaN(parsed.getTime())) return parsed.getTime();
+      }
+      const t = new Date(item.checkInDate).getTime();
+      if (!isNaN(t)) return t;
+    }
+    if (item?.createdAt) {
+      const t = new Date(item.createdAt).getTime();
+      if (!isNaN(t)) return t;
+    }
+    return 0;
+  };
+
+  const filteredHistoryItems = (historyData?.items || [])
+    .filter((item: any) => {
+      if (historyFilter === "ACTIVE" && item.isDeleted) return false;
+      if (historyFilter === "DELETED" && !item.isDeleted) return false;
+      if (!historySearch.trim()) return true;
+      const q = historySearch.toLowerCase();
+      return (
+        item.invoiceNumber?.toLowerCase().includes(q) ||
+        item.bookingNumber?.toLowerCase().includes(q) ||
+        item.guestName?.toLowerCase().includes(q) ||
+        item.guestMobile?.includes(q) ||
+        item.roomNumber?.toLowerCase().includes(q)
+      );
+    })
+    .sort((a: any, b: any) => getBillingCheckInSortTime(b) - getBillingCheckInSortTime(a));
 
   // Fetch all live data
   const fetchData = async () => {
@@ -533,7 +555,10 @@ export default function AutomaticBillingPage() {
         setReceiptDesign(designRes);
       }
 
-      setFolios(folioRes?.folios || []);
+      const sortedFolios = (folioRes?.folios || [])
+        .slice()
+        .sort((a: any, b: any) => getBillingCheckInSortTime(b) - getBillingCheckInSortTime(a));
+      setFolios(sortedFolios);
       setKpis(
         folioRes?.kpis || {
           totalActiveFolios: 0,
@@ -545,7 +570,14 @@ export default function AutomaticBillingPage() {
       );
       setCatalogItems(Array.isArray(catItems) ? catItems : (catItems as any)?.items || []);
       setCategories(Array.isArray(catList) ? catList : (catList as any)?.items || []);
-      setInvoices(invRes?.items || (Array.isArray(invRes) ? invRes : []));
+      const sortedInvoices = (invRes?.items || (Array.isArray(invRes) ? invRes : []))
+        .slice()
+        .sort((a: any, b: any) => {
+          const timeB = getBillingCheckInSortTime(b?.booking) || new Date(b?.invoiceDate || b?.createdAt || 0).getTime();
+          const timeA = getBillingCheckInSortTime(a?.booking) || new Date(a?.invoiceDate || a?.createdAt || 0).getTime();
+          return timeB - timeA;
+        });
+      setInvoices(sortedInvoices);
       setPayments(payRes?.items || (Array.isArray(payRes) ? payRes : []));
     } catch (err: any) {
       console.error("Failed to load real-time billing folios:", err);

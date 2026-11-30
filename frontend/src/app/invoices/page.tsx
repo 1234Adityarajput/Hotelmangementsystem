@@ -385,19 +385,46 @@ export default function InvoicesPage() {
     }
   };
 
-  const filteredHistoryItems = (historyData?.items || []).filter((item: any) => {
-    if (historyFilter === "ACTIVE" && item.isDeleted) return false;
-    if (historyFilter === "DELETED" && !item.isDeleted) return false;
-    if (!historySearch.trim()) return true;
-    const q = historySearch.toLowerCase();
-    return (
-      item.invoiceNumber?.toLowerCase().includes(q) ||
-      item.bookingNumber?.toLowerCase().includes(q) ||
-      item.guestName?.toLowerCase().includes(q) ||
-      item.guestMobile?.includes(q) ||
-      item.roomNumber?.toLowerCase().includes(q)
-    );
-  });
+  const getInvoiceCheckInSortTime = (inv: any): number => {
+    const b = inv?.booking || inv;
+    if (b?.actualCheckInAt) {
+      const t = new Date(b.actualCheckInAt).getTime();
+      if (!isNaN(t)) return t;
+    }
+    if (b?.checkInDate) {
+      if (b?.checkInTime) {
+        const parsed = new Date(`${String(b.checkInDate).split("T")[0]} ${b.checkInTime}`);
+        if (!isNaN(parsed.getTime())) return parsed.getTime();
+      }
+      const t = new Date(b.checkInDate).getTime();
+      if (!isNaN(t)) return t;
+    }
+    if (inv?.invoiceDate) {
+      const t = new Date(inv.invoiceDate).getTime();
+      if (!isNaN(t)) return t;
+    }
+    if (inv?.createdAt) {
+      const t = new Date(inv.createdAt).getTime();
+      if (!isNaN(t)) return t;
+    }
+    return 0;
+  };
+
+  const filteredHistoryItems = (historyData?.items || [])
+    .filter((item: any) => {
+      if (historyFilter === "ACTIVE" && item.isDeleted) return false;
+      if (historyFilter === "DELETED" && !item.isDeleted) return false;
+      if (!historySearch.trim()) return true;
+      const q = historySearch.toLowerCase();
+      return (
+        item.invoiceNumber?.toLowerCase().includes(q) ||
+        item.bookingNumber?.toLowerCase().includes(q) ||
+        item.guestName?.toLowerCase().includes(q) ||
+        item.guestMobile?.includes(q) ||
+        item.roomNumber?.toLowerCase().includes(q)
+      );
+    })
+    .sort((a: any, b: any) => getInvoiceCheckInSortTime(b) - getInvoiceCheckInSortTime(a));
 
   const fetchInvoices = async () => {
     try {
@@ -408,7 +435,10 @@ export default function InvoicesPage() {
         page,
         limit: 15,
       });
-      setInvoices(res.items);
+      const sortedItems = (res.items || [])
+        .slice()
+        .sort((a: any, b: any) => getInvoiceCheckInSortTime(b) - getInvoiceCheckInSortTime(a));
+      setInvoices(sortedItems);
       setTotal(res.total);
       setTotalPages(res.totalPages);
     } catch (err) {
@@ -434,8 +464,15 @@ export default function InvoicesPage() {
   const handleOpenGenerate = async (preselectedBookingId?: string) => {
     try {
       const bRes = await bookingsService.findAll({ limit: 50 });
-      // Show bookings that are checked in or reserved
-      setBookings(bRes.items);
+      // Show bookings that are checked in or reserved, sorted newest check-in first
+      const sortedBookings = (bRes.items || [])
+        .slice()
+        .sort((a: any, b: any) => {
+          const timeB = new Date(b.actualCheckInAt || b.checkInDate || b.createdAt || 0).getTime();
+          const timeA = new Date(a.actualCheckInAt || a.checkInDate || a.createdAt || 0).getTime();
+          return timeB - timeA;
+        });
+      setBookings(sortedBookings);
       const targetId = preselectedBookingId || bRes.items[0]?.id || "";
       setGenerateForm({
         bookingId: targetId,

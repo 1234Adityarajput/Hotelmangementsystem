@@ -426,18 +426,40 @@ export default function StaysPage() {
     }
   };
 
-  const filteredHistoryItems = (historyData?.items || []).filter((item: any) => {
-    if (historyFilter === "ACTIVE" && item.isDeleted) return false;
-    if (historyFilter === "DELETED" && !item.isDeleted) return false;
-    if (!historySearch.trim()) return true;
-    const q = historySearch.toLowerCase();
-    return (
-      item.bookingNumber?.toLowerCase().includes(q) ||
-      item.primaryGuest?.fullName?.toLowerCase().includes(q) ||
-      item.primaryGuest?.mobileNumber?.includes(q) ||
-      item.room?.roomNumber?.toLowerCase().includes(q)
-    );
-  });
+  const getCheckInSortTime = (b: any): number => {
+    if (b?.actualCheckInAt) {
+      const t = new Date(b.actualCheckInAt).getTime();
+      if (!isNaN(t)) return t;
+    }
+    if (b?.checkInDate) {
+      if (b?.checkInTime) {
+        const parsed = new Date(`${String(b.checkInDate).split("T")[0]} ${b.checkInTime}`);
+        if (!isNaN(parsed.getTime())) return parsed.getTime();
+      }
+      const t = new Date(b.checkInDate).getTime();
+      if (!isNaN(t)) return t;
+    }
+    if (b?.createdAt) {
+      const t = new Date(b.createdAt).getTime();
+      if (!isNaN(t)) return t;
+    }
+    return 0;
+  };
+
+  const filteredHistoryItems = (historyData?.items || [])
+    .filter((item: any) => {
+      if (historyFilter === "ACTIVE" && item.isDeleted) return false;
+      if (historyFilter === "DELETED" && !item.isDeleted) return false;
+      if (!historySearch.trim()) return true;
+      const q = historySearch.toLowerCase();
+      return (
+        item.bookingNumber?.toLowerCase().includes(q) ||
+        item.primaryGuest?.fullName?.toLowerCase().includes(q) ||
+        item.primaryGuest?.mobileNumber?.includes(q) ||
+        item.room?.roomNumber?.toLowerCase().includes(q)
+      );
+    })
+    .sort((a: any, b: any) => getCheckInSortTime(b) - getCheckInSortTime(a));
 
   const fetchData = async () => {
     try {
@@ -448,10 +470,10 @@ export default function StaysPage() {
         bookingsService.getTodayCheckOuts(),
         bookingsService.getCompletedStays({ search: archiveSearch, page: archivePage, limit: 15 }),
       ]);
-      setArrivals(arr);
-      setInHouse(act);
-      setDepartures(dep);
-      setArchive(comp.items);
+      setArrivals((arr || []).slice().sort((a, b) => getCheckInSortTime(b) - getCheckInSortTime(a)));
+      setInHouse((act || []).slice().sort((a, b) => getCheckInSortTime(b) - getCheckInSortTime(a)));
+      setDepartures((dep || []).slice().sort((a, b) => getCheckInSortTime(b) - getCheckInSortTime(a)));
+      setArchive((comp?.items || []).slice().sort((a, b) => getCheckInSortTime(b) - getCheckInSortTime(a)));
       setArchiveTotal(comp.total);
     } catch (err) {
       toast.error("Failed to load front-desk stay lists");

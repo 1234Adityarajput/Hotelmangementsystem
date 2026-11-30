@@ -70,7 +70,11 @@ export class BookingsService {
         where,
         skip,
         take: limit,
-        orderBy: { createdAt: 'desc' },
+        orderBy: [
+          { actualCheckInAt: { sort: 'desc', nulls: 'last' } },
+          { checkInDate: 'desc' },
+          { createdAt: 'desc' },
+        ],
         include: {
           primaryGuest: true,
           room: { include: { roomType: true } },

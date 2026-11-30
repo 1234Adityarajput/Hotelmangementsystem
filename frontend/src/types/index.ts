@@ -368,9 +368,11 @@ export interface BillingComponentBreakdown {
   roomNumber: string;
   roomType: string;
   checkInDate: string;
+  checkInTime?: string | null;
   expectedCheckOutDate: string;
   actualCheckInAt: string | null;
   actualCheckOutAt: string | null;
+  createdAt?: string | null;
   numberOfNights: number;
   roomRatePerNight: number;
 

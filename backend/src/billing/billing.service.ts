@@ -13,9 +13,11 @@ export interface BillingComponentBreakdown {
   roomNumber: string;
   roomType: string;
   checkInDate: string;
+  checkInTime?: string | null;
   expectedCheckOutDate: string;
   actualCheckInAt: string | null;
   actualCheckOutAt: string | null;
+  createdAt?: string | null;
   numberOfNights: number;
   roomRatePerNight: number;
 
@@ -227,7 +229,11 @@ export class BillingService {
         where,
         skip,
         take: limit,
-        orderBy: { createdAt: 'desc' },
+        orderBy: [
+          { booking: { checkInDate: 'desc' } },
+          { invoiceDate: 'desc' },
+          { createdAt: 'desc' },
+        ],
         include: {
           booking: {
             include: {
@@ -457,9 +463,11 @@ export class BillingService {
       roomNumber: booking.room?.roomNumber || '',
       roomType: booking.room?.roomType?.name || 'Standard',
       checkInDate: new Date(booking.checkInDate).toISOString().split('T')[0],
+      checkInTime: booking.checkInTime || null,
       expectedCheckOutDate: new Date(booking.expectedCheckOutDate).toISOString().split('T')[0],
       actualCheckInAt: booking.actualCheckInAt ? booking.actualCheckInAt.toISOString() : null,
       actualCheckOutAt: booking.actualCheckOutAt ? booking.actualCheckOutAt.toISOString() : null,
+      createdAt: booking.createdAt ? booking.createdAt.toISOString() : null,
       numberOfNights: nights,
       roomRatePerNight: ratePerNight,
 
@@ -523,7 +531,11 @@ export class BillingService {
 
     const bookings = await this.prisma.booking.findMany({
       where,
-      orderBy: { checkInDate: 'asc' },
+      orderBy: [
+        { actualCheckInAt: { sort: 'desc', nulls: 'last' } },
+        { checkInDate: 'desc' },
+        { createdAt: 'desc' },
+      ],
       select: { id: true },
     });
 
@@ -960,6 +972,11 @@ export class BillingService {
         bookingItems: { include: { item: true } },
         payments: true,
       },
+      orderBy: [
+        { actualCheckInAt: { sort: 'desc', nulls: 'last' } },
+        { checkInDate: 'desc' },
+        { createdAt: 'desc' },
+      ],
     });
 
     const enrichedFolios = activeStays.map((b) => {

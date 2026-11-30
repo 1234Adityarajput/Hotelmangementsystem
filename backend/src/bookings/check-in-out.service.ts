@@ -55,7 +55,10 @@ export class CheckInCheckOutService {
         room: { include: { roomType: true } },
         payments: true,
       },
-      orderBy: { checkInDate: 'asc' },
+      orderBy: [
+        { checkInDate: 'desc' },
+        { createdAt: 'desc' },
+      ],
     });
   }
 
@@ -98,7 +101,11 @@ export class CheckInCheckOutService {
         invoices: { include: { payments: true } },
         payments: true,
       },
-      orderBy: { actualCheckInAt: 'desc' },
+      orderBy: [
+        { actualCheckInAt: { sort: 'desc', nulls: 'last' } },
+        { checkInDate: 'desc' },
+        { createdAt: 'desc' },
+      ],
     });
   }
 
