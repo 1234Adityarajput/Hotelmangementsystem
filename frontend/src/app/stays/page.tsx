@@ -69,6 +69,7 @@ export default function StaysPage() {
   const [archive, setArchive] = useState<Booking[]>([]);
   const [archiveTotal, setArchiveTotal] = useState(0);
   const [archivePage, setArchivePage] = useState(1);
+  const [archiveTotalPages, setArchiveTotalPages] = useState(1);
   const [archiveSearch, setArchiveSearch] = useState("");
   const [loading, setLoading] = useState(true);
 
@@ -474,7 +475,8 @@ export default function StaysPage() {
       setInHouse((act || []).slice().sort((a, b) => getCheckInSortTime(b) - getCheckInSortTime(a)));
       setDepartures((dep || []).slice().sort((a, b) => getCheckInSortTime(b) - getCheckInSortTime(a)));
       setArchive((comp?.items || []).slice().sort((a, b) => getCheckInSortTime(b) - getCheckInSortTime(a)));
-      setArchiveTotal(comp.total);
+      setArchiveTotal(comp?.total || 0);
+      setArchiveTotalPages(comp?.totalPages || Math.max(1, Math.ceil((comp?.total || 0) / 15)));
     } catch (err) {
       toast.error("Failed to load front-desk stay lists");
     } finally {
@@ -1531,8 +1533,15 @@ export default function StaysPage() {
               />
             </div>
             <div className="text-xs text-[#82747A]">
-              Showing <span className="font-semibold text-[#59283A]">{archive.length}</span> of{" "}
-              <span className="font-semibold text-[#59283A]">{archiveTotal}</span> completed digital stay records
+              Showing{" "}
+              <span className="font-semibold text-[#59283A]">
+                {archiveTotal === 0 ? 0 : (archivePage - 1) * 15 + 1}
+              </span>
+              –
+              <span className="font-semibold text-[#59283A]">
+                {Math.min(archivePage * 15, archiveTotal)}
+              </span>{" "}
+              of <span className="font-semibold text-[#59283A]">{archiveTotal}</span> completed digital stay records
             </div>
           </div>
 
@@ -1661,6 +1670,85 @@ export default function StaysPage() {
                       })}
                     </tbody>
                   </table>
+                </div>
+              )}
+
+              {/* Digital Check-Out Archive Pagination Controls */}
+              {archiveTotalPages > 1 && (
+                <div className="p-3 sm:p-4 border-t border-[#E8DDD8] bg-[#FDFBF7] flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-[#82747A]">
+                  <div className="flex items-center gap-2 font-medium">
+                    <span>
+                      Page <strong className="text-[#59283A]">{archivePage}</strong> of{" "}
+                      <strong className="text-[#59283A]">{archiveTotalPages}</strong>
+                    </span>
+                    <span className="text-[#C4A06A]">•</span>
+                    <span>
+                      Total <strong className="text-[#59283A]">{archiveTotal}</strong> records
+                    </span>
+                  </div>
+
+                  <div className="flex items-center gap-1.5 flex-wrap justify-center">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={archivePage <= 1 || loading}
+                      onClick={() => setArchivePage((p) => Math.max(1, p - 1))}
+                      className="h-8 px-2.5 border-[#E8DDD8] text-[#59283A] hover:bg-[#F5F0EA] disabled:opacity-40"
+                      title="Previous Page"
+                    >
+                      <ChevronLeft className="w-4 h-4 mr-1 text-[#C4A06A]" />
+                      Prev
+                    </Button>
+
+                    {/* Numeric Page Buttons */}
+                    <div className="flex items-center gap-1">
+                      {Array.from({ length: archiveTotalPages }, (_, i) => i + 1).map((p) => {
+                        if (
+                          archiveTotalPages > 7 &&
+                          p !== 1 &&
+                          p !== archiveTotalPages &&
+                          Math.abs(p - archivePage) > 2
+                        ) {
+                          if (p === 2 || p === archiveTotalPages - 1) {
+                            return (
+                              <span key={p} className="px-1 text-slate-400">
+                                ...
+                              </span>
+                            );
+                          }
+                          return null;
+                        }
+
+                        const isActive = p === archivePage;
+                        return (
+                          <button
+                            key={p}
+                            onClick={() => setArchivePage(p)}
+                            disabled={loading}
+                            className={`min-w-8 h-8 px-2 text-xs font-semibold rounded-md transition-all ${
+                              isActive
+                                ? "bg-[#59283A] text-white shadow-xs"
+                                : "text-[#59283A] hover:bg-[#F5F0EA] border border-[#E8DDD8]"
+                            }`}
+                          >
+                            {p}
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={archivePage >= archiveTotalPages || loading}
+                      onClick={() => setArchivePage((p) => Math.min(archiveTotalPages, p + 1))}
+                      className="h-8 px-2.5 border-[#E8DDD8] text-[#59283A] hover:bg-[#F5F0EA] disabled:opacity-40"
+                      title="Next Page"
+                    >
+                      Next
+                      <ChevronRight className="w-4 h-4 ml-1 text-[#C4A06A]" />
+                    </Button>
+                  </div>
                 </div>
               )}
             </CardContent>

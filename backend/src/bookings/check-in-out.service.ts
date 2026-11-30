@@ -142,7 +142,11 @@ export class CheckInCheckOutService {
           },
           payments: { orderBy: { paymentDate: 'desc' } },
         },
-        orderBy: { actualCheckOutAt: 'desc' },
+        orderBy: [
+          { actualCheckOutAt: { sort: 'desc', nulls: 'last' } },
+          { checkInDate: 'desc' },
+          { createdAt: 'desc' },
+        ],
       }),
       this.prisma.booking.count({ where }),
     ]);
