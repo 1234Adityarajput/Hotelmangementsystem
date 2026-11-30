@@ -31,7 +31,7 @@ import {
   getWhatsAppInvoiceMessage,
   InvoiceWhatsAppParams,
 } from "@/lib/whatsapp";
-import { InvoicePdfData, downloadInvoicePdf } from "@/lib/invoice-pdf";
+import { InvoicePdfData, downloadInvoicePdf, generateInvoicePdfBlob } from "@/lib/invoice-pdf";
 import { ReceiptDesignConfig } from "@/types";
 
 export interface WhatsAppShareModalProps {
@@ -107,7 +107,7 @@ export function WhatsAppShareModal({
     }
   };
 
-  // Handle Primary WhatsApp Share (Opens direct chat with customer's number + downloads PDF)
+  // Handle Primary WhatsApp Share (Attaches PDF file & message directly to WhatsApp)
   const handleShareWhatsApp = async () => {
     const cleanPhone = formatWhatsAppNumber(recipientNumber);
     if (!cleanPhone || cleanPhone.length < 10) {
@@ -117,15 +117,42 @@ export function WhatsAppShareModal({
 
     setIsProcessing(true);
     try {
-      // 1. Download official PDF to computer
-      await downloadInvoicePdf(pdfData, config);
+      // 1. Copy the customer phone number to clipboard for quick paste
+      try {
+        await navigator.clipboard.writeText(cleanPhone.replace(/^91/, ""));
+      } catch {}
 
-      // 2. Open WhatsApp directly to customer's chat with pre-filled message (NO search needed!)
+      // 2. Generate the official PDF File & Blob
+      const { file } = await generateInvoicePdfBlob(pdfData, config);
+
+      // 3. Share the PDF File & Message directly to WhatsApp
+      if (typeof navigator !== "undefined" && typeof navigator.canShare === "function") {
+        try {
+          if (navigator.canShare({ files: [file] })) {
+            await navigator.share({
+              files: [file],
+              title: `${pdfData.hotelName || "Hotel Radha Palace"} - ${pdfData.referenceNumber}`,
+              text: customMessage,
+            });
+            toast.success("Invoice PDF & message shared to WhatsApp!");
+            onOpenChange(false);
+            return;
+          }
+        } catch (shareErr: any) {
+          if (shareErr.name === "AbortError") {
+            setIsProcessing(false);
+            return;
+          }
+        }
+      }
+
+      // 4. Fallback if Web Share is not supported
+      await downloadInvoicePdf(pdfData, config);
       const waUrl = getWhatsAppUrl(cleanPhone, customMessage);
       window.open(waUrl, "_blank", "noopener,noreferrer");
 
       toast.success(
-        `PDF downloaded! Opening direct WhatsApp chat for ${pdfData.guestName || "guest"}...`,
+        `PDF downloaded! WhatsApp opened for ${pdfData.guestName || "Guest"}.`,
         { duration: 5000 }
       );
 
