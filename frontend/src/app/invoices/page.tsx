@@ -35,6 +35,9 @@ import { bookingsService } from "@/services/bookings.service";
 import { paymentsService } from "@/services/payments.service";
 import { settingsService, defaultReceiptDesign } from "@/services/settings.service";
 import { ReceiptDocument } from "@/components/shared/receipt-document";
+import { WhatsAppIcon } from "@/lib/whatsapp";
+import { WhatsAppShareModal } from "@/components/shared/whatsapp-share-modal";
+import { InvoicePdfData } from "@/lib/invoice-pdf";
 import { Invoice, Booking, ReceiptDesignConfig } from "@/types";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -105,6 +108,25 @@ export default function InvoicesPage() {
   const [historyFilter, setHistoryFilter] = useState<"ALL" | "ACTIVE" | "DELETED">("ALL");
   const [historySearch, setHistorySearch] = useState("");
   const [isExporting, setIsExporting] = useState(false);
+
+  // Quick WhatsApp Share state from table / history list
+  const [tableWhatsAppOpen, setTableWhatsAppOpen] = useState(false);
+  const [whatsAppInvoiceData, setWhatsAppInvoiceData] = useState<any | null>(null);
+
+  const handleQuickWhatsApp = async (inv: any) => {
+    try {
+      if (inv.booking && inv.booking.room) {
+        setWhatsAppInvoiceData(inv);
+      } else {
+        const fullInv = await billingService.findOne(inv.id);
+        setWhatsAppInvoiceData(fullInv);
+      }
+      setTableWhatsAppOpen(true);
+    } catch {
+      setWhatsAppInvoiceData(inv);
+      setTableWhatsAppOpen(true);
+    }
+  };
 
   const MONTH_NAMES = [
     "January", "February", "March", "April", "May", "June",
@@ -691,6 +713,15 @@ export default function InvoicesPage() {
                         title="View / Print Bill"
                       >
                         <Eye className="w-3.5 h-3.5" />
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => handleQuickWhatsApp(inv)}
+                        className="h-7 px-2 text-[#25D366] hover:bg-emerald-50 hover:text-[#128C7E]"
+                        title="Share Invoice & PDF on WhatsApp"
+                      >
+                        <WhatsAppIcon className="w-3.5 h-3.5" />
                       </Button>
                       {Number(inv.balanceAmount) > 0 && inv.invoiceStatus !== "CANCELLED" && (
                         <Button
@@ -1407,15 +1438,27 @@ export default function InvoicesPage() {
 
                     <div className="flex items-center gap-2 self-end sm:self-center print:hidden">
                       {!item.isDeleted && item.id && (
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={() => handleViewInvoice(item.id)}
-                          className="h-7 text-xs border-[#E8DDD8] text-[#59283A] hover:bg-[#F5F0EA]"
-                        >
-                          <Eye className="w-3.5 h-3.5 mr-1 text-[#C4A06A]" />
-                          <span>View Bill</span>
-                        </Button>
+                        <>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => handleViewInvoice(item.id)}
+                            className="h-7 text-xs border-[#E8DDD8] text-[#59283A] hover:bg-[#F5F0EA]"
+                          >
+                            <Eye className="w-3.5 h-3.5 mr-1 text-[#C4A06A]" />
+                            <span>View Bill</span>
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => handleQuickWhatsApp(item)}
+                            className="h-7 text-xs border-[#25D366]/40 text-[#128C7E] hover:bg-emerald-50 flex items-center gap-1"
+                            title="Share on WhatsApp"
+                          >
+                            <WhatsAppIcon className="w-3.5 h-3.5" />
+                            <span className="hidden sm:inline">WhatsApp</span>
+                          </Button>
+                        </>
                       )}
                     </div>
                   </div>
@@ -1456,6 +1499,66 @@ export default function InvoicesPage() {
           </div>
         </DialogContent>
       </Dialog>
+
+      {/* Quick WhatsApp Share Modal from Table / History */}
+      {whatsAppInvoiceData && (
+        <WhatsAppShareModal
+          open={tableWhatsAppOpen}
+          onOpenChange={setTableWhatsAppOpen}
+          pdfData={{
+            title: Number(whatsAppInvoiceData.taxPercentage) === 0 ? "GUEST STAY BILL & RECEIPT" : "TAX INVOICE & STAY RECEIPT",
+            referenceNumber: whatsAppInvoiceData.invoiceNumber || "INV-001",
+            bookingNumber: whatsAppInvoiceData.booking?.bookingNumber,
+            issueDate: whatsAppInvoiceData.invoiceDate || whatsAppInvoiceData.createdAt || new Date(),
+            hotelName: receiptDesign.hotelName,
+            tagline: receiptDesign.tagline,
+            address: receiptDesign.address,
+            phone: receiptDesign.phone,
+            email: receiptDesign.email,
+            gstin: receiptDesign.gstin,
+            panNumber: receiptDesign.panNumber,
+            state: receiptDesign.state,
+            stateCode: receiptDesign.stateCode,
+            logoUrl: receiptDesign.logoUrl,
+            guestName: whatsAppInvoiceData.booking?.primaryGuest?.fullName || whatsAppInvoiceData.guestName || "Guest",
+            guestMobile: whatsAppInvoiceData.booking?.primaryGuest?.mobileNumber || whatsAppInvoiceData.guestMobile || "",
+            guestCity: whatsAppInvoiceData.booking?.primaryGuest?.city || "",
+            roomNumber: whatsAppInvoiceData.booking?.room?.roomNumber || whatsAppInvoiceData.roomNumber || "101",
+            roomType: whatsAppInvoiceData.booking?.room?.roomType?.name || whatsAppInvoiceData.roomType || "Standard Room",
+            checkInDate: whatsAppInvoiceData.booking?.checkInDate
+              ? new Date(whatsAppInvoiceData.booking.checkInDate).toLocaleDateString("en-IN")
+              : "Check-in",
+            checkOutDate: whatsAppInvoiceData.booking?.expectedCheckOutDate
+              ? new Date(whatsAppInvoiceData.booking.expectedCheckOutDate).toLocaleDateString("en-IN")
+              : "Check-out",
+            checkInTime: receiptDesign.checkInTime,
+            checkOutTime: receiptDesign.checkOutTime,
+            numberOfNights: whatsAppInvoiceData.booking?.numberOfNights || 1,
+            roomRatePerNight: Number(whatsAppInvoiceData.roomCharges || 1200) / (whatsAppInvoiceData.booking?.numberOfNights || 1),
+            roomCharges: Number(whatsAppInvoiceData.roomCharges || 1200),
+            items: (whatsAppInvoiceData.booking?.bookingItems || []).map((it: any) => ({
+              name: it.itemNameSnapshot,
+              quantity: it.quantity,
+              unitPrice: Number(it.unitPrice),
+              totalAmount: Number(it.totalAmount),
+            })),
+            subtotal: Number(whatsAppInvoiceData.subtotal || whatsAppInvoiceData.totalAmount || 0),
+            discountAmount: Number(whatsAppInvoiceData.discountAmount || 0),
+            billingMode: Number(whatsAppInvoiceData.taxPercentage) === 0 ? "WITHOUT_GST" : "WITH_GST",
+            taxPercentage: Number(whatsAppInvoiceData.taxPercentage || 0),
+            taxAmount: Number(whatsAppInvoiceData.taxAmount || 0),
+            totalAmount: Number(whatsAppInvoiceData.totalAmount || 0),
+            totalPaid: Number(whatsAppInvoiceData.totalPaid || 0),
+            balanceAmount: Number(whatsAppInvoiceData.balanceAmount || 0),
+            isFullySettled: Number(whatsAppInvoiceData.balanceAmount || 0) <= 0,
+            termsAndConditions: receiptDesign.termsAndConditions,
+            signatoryTitle: receiptDesign.signatoryTitle,
+            signatoryDepartment: receiptDesign.signatoryDepartment,
+            thankYouMessage: receiptDesign.thankYouMessage,
+          }}
+          config={receiptDesign}
+        />
+      )}
     </div>
   );
 }

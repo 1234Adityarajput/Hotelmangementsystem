@@ -46,6 +46,9 @@ import { paymentsService } from "@/services/payments.service";
 import { itemsService } from "@/services/items.service";
 import { settingsService, defaultReceiptDesign } from "@/services/settings.service";
 import { ReceiptDocument } from "@/components/shared/receipt-document";
+import { WhatsAppIcon } from "@/lib/whatsapp";
+import { WhatsAppShareModal } from "@/components/shared/whatsapp-share-modal";
+import { InvoicePdfData } from "@/lib/invoice-pdf";
 import { BillingComponentBreakdown, Item, ItemCategory, Invoice, Payment, ReceiptDesignConfig } from "@/types";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -93,6 +96,7 @@ export default function AutomaticBillingPage() {
   const [billingMode, setBillingMode] = useState<"WITH_GST" | "WITHOUT_GST">("WITH_GST");
   const [paymentBillingMode, setPaymentBillingMode] = useState<"WITH_GST" | "WITHOUT_GST">("WITH_GST");
   const [receiptDesign, setReceiptDesign] = useState<ReceiptDesignConfig>(defaultReceiptDesign);
+  const [folioWhatsAppOpen, setFolioWhatsAppOpen] = useState(false);
 
   // Quick Charge Modal
   const [chargeModalOpen, setChargeModalOpen] = useState(false);
@@ -1842,14 +1846,25 @@ export default function AutomaticBillingPage() {
 
                 {/* Modal Footer with Actions */}
                 <div className="pt-4 border-t border-[#E8DDD8] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 non-printable print:hidden">
-                  <Button
-                    variant="outline"
-                    onClick={() => window.print()}
-                    className="border-[#E8DDD8] hover:bg-[#F5F0EA] text-[#59283A] text-xs h-9"
-                  >
-                    <Printer className="w-3.5 h-3.5 mr-1.5" />
-                    Print Stay Folio Bill
-                  </Button>
+                  <div className="flex items-center gap-2">
+                    <Button
+                      variant="outline"
+                      onClick={() => window.print()}
+                      className="border-[#E8DDD8] hover:bg-[#F5F0EA] text-[#59283A] text-xs h-9"
+                    >
+                      <Printer className="w-3.5 h-3.5 mr-1.5" />
+                      Print Stay Folio Bill
+                    </Button>
+                    <Button
+                      size="sm"
+                      onClick={() => setFolioWhatsAppOpen(true)}
+                      className="bg-[#25D366] hover:bg-[#20ba5a] text-white text-xs h-9 font-semibold flex items-center gap-1.5 shadow-xs"
+                      title="Share Folio & PDF on WhatsApp with guest"
+                    >
+                      <WhatsAppIcon className="w-4 h-4 fill-white" />
+                      <span>WhatsApp Folio &amp; PDF</span>
+                    </Button>
+                  </div>
 
                   <div className="flex items-center gap-2">
                     <Button
@@ -1891,6 +1906,67 @@ export default function AutomaticBillingPage() {
           })()}
         </DialogContent>
       </Dialog>
+
+      {/* WhatsApp Share Modal for Stay Folio */}
+      {selectedFolio && (
+        <WhatsAppShareModal
+          open={folioWhatsAppOpen}
+          onOpenChange={setFolioWhatsAppOpen}
+          pdfData={(() => {
+            const isNonGstMode = billingMode === "WITHOUT_GST" || (folioTaxRates[selectedFolio.bookingId] ?? currentFolioTaxRate) === 0;
+            const folioRate = folioTaxRates[selectedFolio.bookingId] ?? currentFolioTaxRate;
+            return {
+              title: isNonGstMode ? "OFFICIAL GUEST STAY FOLIO & RECEIPT" : "TAX INVOICE & STAY RECEIPT",
+              referenceNumber: selectedFolio.bookingNumber || "FOLIO-001",
+              bookingNumber: selectedFolio.bookingNumber,
+              issueDate: new Date(),
+              hotelName: receiptDesign.hotelName,
+              tagline: receiptDesign.tagline,
+              address: receiptDesign.address,
+              phone: receiptDesign.phone,
+              email: receiptDesign.email,
+              gstin: receiptDesign.gstin,
+              panNumber: receiptDesign.panNumber,
+              state: receiptDesign.state,
+              stateCode: receiptDesign.stateCode,
+              logoUrl: receiptDesign.logoUrl,
+              guestName: selectedFolio.guestName || "Guest",
+              guestMobile: selectedFolio.guestMobile || "",
+              roomNumber: selectedFolio.roomNumber || "101",
+              roomType: selectedFolio.roomType || "Deluxe Room",
+              checkInDate: selectedFolio.checkInDate || "",
+              checkOutDate: selectedFolio.expectedCheckOutDate || "",
+              checkInTime: receiptDesign.checkInTime,
+              checkOutTime: receiptDesign.checkOutTime,
+              numberOfNights: selectedFolio.numberOfNights || 1,
+              roomRatePerNight: selectedFolio.roomRatePerNight || 1200,
+              roomCharges: selectedFolio.roomCharges || 1200,
+              items: (selectedFolio.itemizedCharges || []).map((it: any) => ({
+                name: it.name,
+                category: it.billingComponent,
+                quantity: it.quantity,
+                unitPrice: it.unitPrice,
+                totalAmount: it.totalAmount,
+                date: it.date,
+              })),
+              subtotal: selectedFolio.subtotal || 1200,
+              discountAmount: selectedFolio.discountAmount || 0,
+              billingMode: isNonGstMode ? "WITHOUT_GST" : "WITH_GST",
+              taxPercentage: isNonGstMode ? 0 : folioRate,
+              taxAmount: isNonGstMode ? 0 : selectedFolio.taxAmount,
+              totalAmount: isNonGstMode ? (selectedFolio.subtotal || 1200) : selectedFolio.finalBill,
+              totalPaid: selectedFolio.payments?.totalPaymentsReceived || 0,
+              balanceAmount: selectedFolio.remainingBalance || 0,
+              isFullySettled: (selectedFolio.remainingBalance || 0) <= 0,
+              termsAndConditions: receiptDesign.termsAndConditions,
+              signatoryTitle: receiptDesign.signatoryTitle,
+              signatoryDepartment: receiptDesign.signatoryDepartment,
+              thankYouMessage: receiptDesign.thankYouMessage,
+            };
+          })()}
+          config={receiptDesign}
+        />
+      )}
 
       {/* ========================================================================= */}
       {/* MODAL 2: QUICK POST ITEM / SERVICE CHARGE */}

@@ -102,6 +102,78 @@ export function getWhatsAppCheckInLink(stay: CheckInStayParams): string {
   return getWhatsAppUrl(stay.mobileNumber, msg);
 }
 
+export interface InvoiceWhatsAppParams {
+  guestName: string;
+  mobileNumber: string;
+  invoiceNumber: string;
+  bookingNumber?: string | null;
+  roomNumber?: string | null;
+  roomType?: string | null;
+  stayPeriod?: string | null;
+  checkInDate?: string | Date | null;
+  checkOutDate?: string | Date | null;
+  numberOfNights?: number | null;
+  totalAmount: number;
+  totalPaid: number;
+  balanceAmount: number;
+  isFullySettled?: boolean;
+  hotelName?: string;
+  hotelPhone?: string;
+  customNote?: string;
+}
+
+export function getWhatsAppInvoiceMessage(params: InvoiceWhatsAppParams): string {
+  const hotel = params.hotelName || "Hotel Radha Palace";
+  const name = params.guestName || "Valued Guest";
+  const billNo = params.invoiceNumber || "N/A";
+  const bkg = params.bookingNumber ? `• *Booking Ref:* ${params.bookingNumber}\n` : "";
+  const room = params.roomNumber ? `• *Room Accommodated:* Room ${params.roomNumber}${params.roomType ? ` (${params.roomType})` : ""}\n` : "";
+
+  let stayLine = "";
+  if (params.checkInDate && params.checkOutDate) {
+    const inD = new Date(params.checkInDate).toLocaleDateString("en-IN");
+    const outD = new Date(params.checkOutDate).toLocaleDateString("en-IN");
+    const nights = params.numberOfNights ? ` (${params.numberOfNights} ${params.numberOfNights === 1 ? "Night" : "Nights"})` : "";
+    stayLine = `• *Stay Period:* ${inD} → ${outD}${nights}\n`;
+  } else if (params.stayPeriod) {
+    stayLine = `• *Stay Period:* ${params.stayPeriod}\n`;
+  }
+
+  const isSettled = params.balanceAmount <= 0;
+  const statusLine = isSettled
+    ? `• *Settlement Status:* ✅ Fully Settled / Paid\n`
+    : `• *Settlement Status:* ⚠️ Net Balance Due: ₹${Number(params.balanceAmount).toLocaleString("en-IN", { minimumFractionDigits: 2 })}\n`;
+
+  const phone = params.hotelPhone || "+91 98765 43210";
+  const noteSection = params.customNote?.trim() ? `\n📌 *Special Note:* ${params.customNote.trim()}\n` : "";
+
+  return (
+    `*${hotel.toUpperCase()}* 🏨✨\n` +
+    `_Boutique Luxury Hospitality Management_\n\n` +
+    `Dear *${name}*,\n\n` +
+    `Thank you for staying with us at *${hotel}*! Please find below your official stay bill & digital invoice summary:\n\n` +
+    `📄 *BILL & INVOICE DETAILS:*\n` +
+    `• *Bill / Invoice #:* ${billNo}\n` +
+    bkg +
+    room +
+    stayLine +
+    `• *Total Bill Amount:* ₹${Number(params.totalAmount).toLocaleString("en-IN", { minimumFractionDigits: 2 })}\n` +
+    `• *Advance & Paid to Date:* ₹${Number(params.totalPaid).toLocaleString("en-IN", { minimumFractionDigits: 2 })}\n` +
+    statusLine +
+    noteSection +
+    `\n📎 *Official digital tax bill & receipt PDF has been generated and shared with this message.*\n\n` +
+    `We hope you had a pleasant and comfortable stay with us and look forward to welcoming you back soon!\n\n` +
+    `Warm Regards,\n` +
+    `*${hotel} Front Desk & Accounts*\n` +
+    `📞 Reception: ${phone}`
+  );
+}
+
+export function getWhatsAppInvoiceLink(params: InvoiceWhatsAppParams): string {
+  const msg = getWhatsAppInvoiceMessage(params);
+  return getWhatsAppUrl(params.mobileNumber, msg);
+}
+
 export function WhatsAppIcon({ className = "w-4 h-4" }: { className?: string }) {
   return (
     <svg

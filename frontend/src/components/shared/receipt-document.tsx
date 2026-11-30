@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useState } from "react";
 import Image from "next/image";
 import { ReceiptDesignConfig, BillingComponentBreakdown } from "@/types";
 import {
@@ -15,6 +15,9 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { WhatsAppIcon } from "@/lib/whatsapp";
+import { WhatsAppShareModal } from "@/components/shared/whatsapp-share-modal";
+import { InvoicePdfData, InvoicePdfItem } from "@/lib/invoice-pdf";
 
 export interface ReceiptDocumentProps {
   config: ReceiptDesignConfig;
@@ -24,6 +27,7 @@ export interface ReceiptDocumentProps {
   billingMode?: "WITH_GST" | "WITHOUT_GST";
   onPrint?: () => void;
   hidePrintButton?: boolean;
+  showWhatsAppButton?: boolean;
   className?: string;
 }
 
@@ -35,6 +39,7 @@ export function ReceiptDocument({
   billingMode,
   onPrint,
   hidePrintButton = false,
+  showWhatsAppButton = true,
   className = "",
 }: ReceiptDocumentProps) {
   // Normalize data between Folio and Invoice
@@ -168,6 +173,69 @@ export function ReceiptDocument({
       ? config.logoUrl
       : "/radha-krishna-logo.jpg";
 
+  // WhatsApp Share Dialog State
+  const [whatsAppModalOpen, setWhatsAppModalOpen] = useState(false);
+
+  // Prepare normalized items for PDF generation & sharing
+  const pdfItems: InvoicePdfItem[] = isFolio
+    ? (folioData?.itemizedCharges || []).map((item: any) => ({
+        name: item.name,
+        category: item.billingComponent,
+        quantity: item.quantity,
+        unitPrice: item.unitPrice,
+        totalAmount: item.totalAmount,
+        date: item.date,
+      }))
+    : (invoiceData?.booking?.bookingItems || []).map((item: any) => ({
+        name: item.itemNameSnapshot,
+        quantity: item.quantity,
+        unitPrice: Number(item.unitPrice),
+        totalAmount: Number(item.totalAmount),
+      }));
+
+  const pdfData: InvoicePdfData = {
+    title: docTitle,
+    referenceNumber,
+    bookingNumber: bookingRef,
+    issueDate: invoiceData?.invoiceDate || invoiceData?.createdAt || new Date(),
+    hotelName: config.hotelName,
+    tagline: config.tagline,
+    address: config.address,
+    phone: config.phone,
+    email: config.email,
+    gstin: config.gstin,
+    panNumber: config.panNumber,
+    state: config.state,
+    stateCode: config.stateCode,
+    logoUrl,
+    guestName,
+    guestMobile,
+    guestCity,
+    roomNumber,
+    roomType,
+    checkInDate,
+    checkOutDate,
+    checkInTime: config.checkInTime,
+    checkOutTime: config.checkOutTime,
+    numberOfNights,
+    roomRatePerNight,
+    roomCharges,
+    items: pdfItems,
+    subtotal,
+    discountAmount,
+    billingMode,
+    taxPercentage,
+    taxAmount,
+    totalAmount,
+    totalPaid,
+    balanceAmount,
+    isFullySettled,
+    termsAndConditions: config.termsAndConditions,
+    signatoryTitle: config.signatoryTitle,
+    signatoryDepartment: config.signatoryDepartment,
+    thankYouMessage: config.thankYouMessage,
+  };
+
   return (
     <div
       className={`receipt-document-container relative bg-white text-slate-800 p-6 sm:p-8 rounded-xl shadow-lg border print:border-none print:shadow-none print:p-0 print:m-0 print:w-full ${
@@ -177,17 +245,34 @@ export function ReceiptDocument({
         borderTopColor: config.showBorderAccent ? config.themeColor : undefined,
       }}
     >
-      {/* Print Trigger Bar */}
-      {!hidePrintButton && onPrint && (
-        <div className="flex justify-end items-center gap-3 pb-4 mb-4 border-b border-slate-200 print:hidden">
-          <Button
-            onClick={onPrint}
-            size="sm"
-            className="text-white text-xs font-medium shadow-sm transition-all"
-            style={{ backgroundColor: config.themeColor }}
-          >
-            <Printer className="w-4 h-4 mr-1.5" /> Print / Save as PDF
-          </Button>
+      {/* Print & WhatsApp Trigger Bar */}
+      {(!hidePrintButton || showWhatsAppButton) && (
+        <div className="flex justify-end items-center gap-2.5 pb-4 mb-4 border-b border-slate-200 print:hidden flex-wrap">
+          {showWhatsAppButton && (
+            <Button
+              type="button"
+              onClick={() => setWhatsAppModalOpen(true)}
+              size="sm"
+              className="bg-[#25D366] hover:bg-[#20ba5a] text-white text-xs font-semibold shadow-xs transition-all flex items-center gap-1.5"
+              title="Share Bill & PDF on WhatsApp with guest"
+            >
+              <WhatsAppIcon className="w-4 h-4 fill-white" />
+              <span>Share on WhatsApp</span>
+            </Button>
+          )}
+
+          {!hidePrintButton && onPrint && (
+            <Button
+              type="button"
+              onClick={onPrint}
+              size="sm"
+              className="text-white text-xs font-medium shadow-xs transition-all flex items-center gap-1.5"
+              style={{ backgroundColor: config.themeColor }}
+            >
+              <Printer className="w-4 h-4 mr-1.5" />
+              <span>Print / Save as PDF</span>
+            </Button>
+          )}
         </div>
       )}
 
@@ -704,6 +789,14 @@ export function ReceiptDocument({
           &ldquo;{config.thankYouMessage}&rdquo;
         </div>
       )}
+
+      {/* WhatsApp Share Modal */}
+      <WhatsAppShareModal
+        open={whatsAppModalOpen}
+        onOpenChange={setWhatsAppModalOpen}
+        pdfData={pdfData}
+        config={config}
+      />
     </div>
   );
 }
