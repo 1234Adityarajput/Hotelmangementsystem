@@ -17,7 +17,7 @@ export interface InvoicePdfData {
   bookingNumber?: string;
   issueDate?: string | Date;
 
-  // Hotel info (override or fallback to config)
+  // Hotel info
   hotelName?: string;
   tagline?: string;
   address?: string;
@@ -65,6 +65,35 @@ export interface InvoicePdfData {
   signatoryDepartment?: string;
   signatoryText?: string;
   thankYouMessage?: string;
+}
+
+/**
+ * Standardizes currency formatting to 'Rs. X,XXX.XX' (avoiding broken Unicode Rupee symbol in standard PDF fonts).
+ */
+function formatCurrency(amount?: number | null): string {
+  const num = Number(amount || 0);
+  return `Rs. ${num.toLocaleString("en-IN", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })}`;
+}
+
+/**
+ * Formats date into clean readable English (e.g., '30 Nov 2026').
+ */
+function formatDateClean(dateStr?: string | Date | null): string {
+  if (!dateStr) return "";
+  try {
+    const d = new Date(dateStr);
+    if (isNaN(d.getTime())) return String(dateStr);
+    return d.toLocaleDateString("en-IN", {
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
+    });
+  } catch {
+    return String(dateStr);
+  }
 }
 
 /**
@@ -116,9 +145,9 @@ export async function generateInvoicePdfDoc(
 
   const docTitle =
     data.title ||
-    (isNonGst ? "GUEST STAY BILL & RECEIPT" : "TAX INVOICE & STAY RECEIPT");
+    (isNonGst ? "OFFICIAL GUEST STAY FOLIO & BILL" : "TAX INVOICE & STAY RECEIPT");
 
-  // Primary Theme Colors
+  // Primary Theme Colors (Clean Luxury Palette)
   const primaryBurgundy: [number, number, number] = [89, 40, 58]; // #59283A
   const accentGold: [number, number, number] = [196, 160, 106]; // #C4A06A
   const darkText: [number, number, number] = [30, 41, 59]; // #1E293B
@@ -132,7 +161,7 @@ export async function generateInvoicePdfDoc(
   doc.setFillColor(...primaryBurgundy);
   doc.rect(0, 0, 210, 4, "F");
 
-  let currentY = 14;
+  let currentY = 11;
 
   // 2. Hotel Logo
   const logoUrl = config?.logoUrl && config.logoUrl.trim().length > 0 ? config.logoUrl : "/radha-krishna-logo.jpg";
@@ -140,63 +169,63 @@ export async function generateInvoicePdfDoc(
   try {
     const base64Logo = await loadBase64Image(logoUrl);
     if (base64Logo) {
-      // Draw rounded/boxed logo
       doc.setFillColor(245, 240, 234);
-      doc.roundedRect(14, currentY, 18, 18, 2, 2, "F");
-      doc.addImage(base64Logo, "JPEG", 14, currentY, 18, 18);
+      doc.roundedRect(15, currentY, 19, 19, 2, 2, "F");
+      doc.addImage(base64Logo, "JPEG", 15, currentY, 19, 19);
       logoLoaded = true;
     }
   } catch {
     logoLoaded = false;
   }
 
-  const textStartX = logoLoaded ? 36 : 14;
+  const textStartX = logoLoaded ? 38 : 15;
+  const leftMaxContentWidth = 85; // Strict boundary to prevent ANY overlap with right badge / reference
 
-  // 3. Header: Hotel Details
+  // 3. Header: Hotel Details (Left Side)
   doc.setFont("helvetica", "bold");
-  doc.setFontSize(16);
+  doc.setFontSize(15);
   doc.setTextColor(...primaryBurgundy);
-  doc.text(hotelName, textStartX, currentY + 5);
+  doc.text(hotelName, textStartX, currentY + 4.5);
 
   doc.setFont("helvetica", "normal");
-  doc.setFontSize(8);
-  doc.setTextColor(...slateText);
-  doc.text(tagline, textStartX, currentY + 9.5);
-
   doc.setFontSize(7.5);
-  doc.setTextColor(...darkText);
-  doc.text(address, textStartX, currentY + 13.5);
-
-  let contactStr = `Tel: ${phone}  •  Email: ${email}`;
-  if (!isNonGst && gstin) contactStr += `  •  GSTIN: ${gstin}`;
-  if (!isNonGst && panNumber) contactStr += `  •  PAN: ${panNumber}`;
-  contactStr += `  •  State: ${state} (${stateCode})`;
-  doc.setFontSize(6.8);
   doc.setTextColor(...slateText);
-  doc.text(contactStr, textStartX, currentY + 17);
+  doc.text(tagline, textStartX, currentY + 9, { maxWidth: leftMaxContentWidth });
+
+  doc.setFontSize(7);
+  doc.setTextColor(...darkText);
+  doc.text(address, textStartX, currentY + 13.5, { maxWidth: leftMaxContentWidth });
+
+  doc.setTextColor(...slateText);
+  doc.text(`Tel: ${phone}  |  Email: ${email}`, textStartX, currentY + 17.5, { maxWidth: leftMaxContentWidth });
+
+  let taxLine = `State: ${state} (${stateCode})`;
+  if (!isNonGst && gstin) taxLine = `GSTIN: ${gstin}  |  ${taxLine}`;
+  if (!isNonGst && panNumber) taxLine += `  |  PAN: ${panNumber}`;
+  doc.text(taxLine, textStartX, currentY + 21.5, { maxWidth: leftMaxContentWidth });
 
   // 4. Header: Right-Side Document Badge & Reference
-  const rightBadgeWidth = 56;
-  const rightBadgeX = 210 - 14 - rightBadgeWidth;
+  const badgeWidth = 62;
+  const badgeX = 195 - badgeWidth; // x = 133 to 195
 
   // Title Badge
   doc.setFillColor(...primaryBurgundy);
-  doc.roundedRect(rightBadgeX, currentY, rightBadgeWidth, 6, 1, 1, "F");
+  doc.roundedRect(badgeX, currentY, badgeWidth, 6.5, 1.5, 1.5, "F");
   doc.setFont("helvetica", "bold");
-  doc.setFontSize(7.5);
+  doc.setFontSize(7);
   doc.setTextColor(255, 255, 255);
-  doc.text(docTitle, rightBadgeX + rightBadgeWidth / 2, currentY + 4.2, { align: "center" });
+  doc.text(docTitle, badgeX + badgeWidth / 2, currentY + 4.3, { align: "center" });
 
   // Reference label & Number
   doc.setFont("helvetica", "bold");
   doc.setFontSize(6.5);
   doc.setTextColor(...slateText);
-  doc.text("REFERENCE / BILL #", 210 - 14, currentY + 10, { align: "right" });
+  doc.text("REFERENCE / BILL #", 195, currentY + 11, { align: "right" });
 
   doc.setFont("helvetica", "bold");
   doc.setFontSize(11);
   doc.setTextColor(...accentGold);
-  doc.text(data.referenceNumber, 210 - 14, currentY + 14.5, { align: "right" });
+  doc.text(data.referenceNumber, 195, currentY + 15.5, { align: "right" });
 
   // Issue date & Booking ref
   const issueDateStr = data.issueDate
@@ -206,118 +235,128 @@ export async function generateInvoicePdfDoc(
   doc.setFont("helvetica", "normal");
   doc.setFontSize(7);
   doc.setTextColor(...slateText);
-  doc.text(`Issue Date: ${issueDateStr}`, 210 - 14, currentY + 18, { align: "right" });
+  doc.text(`Issue Date: ${issueDateStr}`, 195, currentY + 19.5, { align: "right" });
   if (data.bookingNumber) {
-    doc.text(`Booking Ref: ${data.bookingNumber}`, 210 - 14, currentY + 21.5, { align: "right" });
+    doc.text(`Booking Ref: ${data.bookingNumber}`, 195, currentY + 23, { align: "right" });
   }
 
-  currentY += 26;
-
   // 5. Divider Line
+  currentY = 38;
   doc.setDrawColor(...primaryBurgundy);
   doc.setLineWidth(0.5);
-  doc.line(14, currentY, 196, currentY);
+  doc.line(15, currentY, 195, currentY);
+
   currentY += 4;
 
-  // 6. Guest & Stay Profile Box (4 Columns)
-  const boxHeight = 24;
+  // 6. Guest & Stay Profile Box (4 Clean Columns)
+  const boxHeight = 25;
   doc.setFillColor(...lightBg);
   doc.setDrawColor(...borderGray);
   doc.setLineWidth(0.3);
-  doc.roundedRect(14, currentY, 182, boxHeight, 2, 2, "FD");
+  doc.roundedRect(15, currentY, 180, boxHeight, 2, 2, "FD");
 
-  const colWidth = 182 / 4;
-  const col1X = 17;
-  const col2X = col1X + colWidth;
-  const col3X = col2X + colWidth;
-  const col4X = col3X + colWidth;
-  const boxContentY = currentY + 4.5;
+  const colWidth = 180 / 4;
+  const col1X = 18;
+  const col2X = 15 + colWidth + 3;
+  const col3X = 15 + colWidth * 2 + 3;
+  const col4X = 15 + colWidth * 3 + 3;
 
   // Column 1: Guest Details
   doc.setFont("helvetica", "bold");
   doc.setFontSize(6.5);
   doc.setTextColor(...slateText);
-  doc.text("GUEST DETAILS", col1X, boxContentY);
+  doc.text("GUEST DETAILS", col1X, currentY + 4.5);
 
   doc.setFont("helvetica", "bold");
   doc.setFontSize(9);
   doc.setTextColor(...darkText);
-  doc.text(data.guestName || "Guest", col1X, boxContentY + 5);
+  doc.text(data.guestName || "Guest", col1X, currentY + 9.5, { maxWidth: 38 });
 
   doc.setFont("helvetica", "normal");
   doc.setFontSize(7.5);
   doc.setTextColor(...slateText);
   if (data.guestMobile) {
-    doc.text(data.guestMobile, col1X, boxContentY + 9);
+    doc.text(data.guestMobile, col1X, currentY + 14);
   }
   if (data.guestCity) {
-    doc.text(data.guestCity, col1X, boxContentY + 13);
+    doc.text(data.guestCity, col1X, currentY + 18, { maxWidth: 38 });
   }
 
   // Column 2: Room Accommodated
   doc.setFont("helvetica", "bold");
   doc.setFontSize(6.5);
   doc.setTextColor(...slateText);
-  doc.text("ROOM ACCOMMODATED", col2X, boxContentY);
+  doc.text("ROOM ACCOMMODATED", col2X, currentY + 4.5);
 
   doc.setFont("helvetica", "bold");
   doc.setFontSize(9);
   doc.setTextColor(...primaryBurgundy);
-  doc.text(`Room ${data.roomNumber}`, col2X, boxContentY + 5);
+  doc.text(`Room ${data.roomNumber}`, col2X, currentY + 9.5);
 
   doc.setFont("helvetica", "normal");
   doc.setFontSize(7.5);
   doc.setTextColor(...darkText);
-  doc.text(data.roomType, col2X, boxContentY + 9);
+  doc.text(data.roomType, col2X, currentY + 14, { maxWidth: 38 });
 
   doc.setFontSize(7);
   doc.setTextColor(...slateText);
-  doc.text(`Rate: ₹${Number(data.roomRatePerNight || 0).toLocaleString("en-IN")}/night`, col2X, boxContentY + 13);
+  doc.text(`Rate: ${formatCurrency(data.roomRatePerNight)}/night`, col2X, currentY + 18);
 
   // Column 3: Stay Period
   doc.setFont("helvetica", "bold");
   doc.setFontSize(6.5);
   doc.setTextColor(...slateText);
-  doc.text("STAY PERIOD", col3X, boxContentY);
+  doc.text("STAY PERIOD", col3X, currentY + 4.5);
 
   doc.setFont("helvetica", "bold");
-  doc.setFontSize(8.5);
+  doc.setFontSize(9);
   doc.setTextColor(...darkText);
-  doc.text(`${data.numberOfNights} ${data.numberOfNights === 1 ? "Night" : "Nights"}`, col3X, boxContentY + 5);
+  doc.text(`${data.numberOfNights} ${data.numberOfNights === 1 ? "Night" : "Nights"}`, col3X, currentY + 9.5);
 
   doc.setFont("helvetica", "normal");
   doc.setFontSize(7.5);
   doc.setTextColor(...slateText);
-  doc.text(`${data.checkInDate} → ${data.checkOutDate}`, col3X, boxContentY + 9);
+  const stayDateRange = `${formatDateClean(data.checkInDate)} to ${formatDateClean(data.checkOutDate)}`;
+  doc.text(stayDateRange, col3X, currentY + 14);
 
   const inTime = data.checkInTime || config?.checkInTime || "12:00 PM";
   const outTime = data.checkOutTime || config?.checkOutTime || "11:00 AM";
   doc.setFontSize(6.5);
-  doc.text(`In: ${inTime} | Out: ${outTime}`, col3X, boxContentY + 13);
+  doc.text(`In: ${inTime} | Out: ${outTime}`, col3X, currentY + 18);
 
   // Column 4: Settlement Status
   doc.setFont("helvetica", "bold");
   doc.setFontSize(6.5);
   doc.setTextColor(...slateText);
-  doc.text("SETTLEMENT STATUS", col4X, boxContentY);
+  doc.text("SETTLEMENT STATUS", col4X, currentY + 4.5);
 
   const isSettled = data.isFullySettled || Number(data.balanceAmount) <= 0;
   if (isSettled) {
     doc.setFillColor(236, 253, 245); // emerald-50
     doc.setDrawColor(...emeraldGreen);
-    doc.roundedRect(col4X, boxContentY + 2.5, 36, 6.5, 1, 1, "FD");
+    doc.roundedRect(col4X, currentY + 7, 38, 7, 1.5, 1.5, "FD");
+
+    // Clean vector bullet dot
+    doc.setFillColor(...emeraldGreen);
+    doc.circle(col4X + 4.5, currentY + 10.5, 1.2, "F");
+
     doc.setFont("helvetica", "bold");
     doc.setFontSize(7.5);
     doc.setTextColor(...emeraldGreen);
-    doc.text("✓ Settled / Paid", col4X + 18, boxContentY + 6.8, { align: "center" });
+    doc.text("Settled / Paid", col4X + 8, currentY + 11.7);
   } else {
     doc.setFillColor(254, 242, 242); // rose-50
     doc.setDrawColor(...roseRed);
-    doc.roundedRect(col4X, boxContentY + 2.5, 38, 6.5, 1, 1, "FD");
+    doc.roundedRect(col4X, currentY + 7, 38, 7, 1.5, 1.5, "FD");
+
+    // Clean vector bullet dot
+    doc.setFillColor(...roseRed);
+    doc.circle(col4X + 4.5, currentY + 10.5, 1.2, "F");
+
     doc.setFont("helvetica", "bold");
-    doc.setFontSize(7.5);
+    doc.setFontSize(7);
     doc.setTextColor(...roseRed);
-    doc.text(`Due: ₹${Number(data.balanceAmount).toFixed(2)}`, col4X + 19, boxContentY + 6.8, { align: "center" });
+    doc.text(`Due: ${formatCurrency(data.balanceAmount)}`, col4X + 8, currentY + 11.7);
   }
 
   currentY += boxHeight + 5;
@@ -325,15 +364,15 @@ export async function generateInvoicePdfDoc(
   // 7. Charges & Tariff Table
   const tableRows: string[][] = [];
 
-  // Primary room stay row
+  // Primary room accommodation row
   tableRows.push([
-    `Room Accommodation — Room ${data.roomNumber}\n${data.roomType} (${data.checkInDate} to ${data.checkOutDate})`,
+    `Room Accommodation — Room ${data.roomNumber}\n${data.roomType} (${formatDateClean(data.checkInDate)} to ${formatDateClean(data.checkOutDate)})`,
     `${data.numberOfNights}`,
-    `₹${Number(data.roomRatePerNight || 0).toLocaleString("en-IN", { minimumFractionDigits: 2 })}`,
-    `₹${Number(data.roomCharges || 0).toLocaleString("en-IN", { minimumFractionDigits: 2 })}`,
+    formatCurrency(data.roomRatePerNight),
+    formatCurrency(data.roomCharges),
   ]);
 
-  // Additional items / service charges
+  // Additional items or service charges
   if (data.items && data.items.length > 0) {
     for (const it of data.items) {
       const extraDesc = it.category ? `${it.name} (${it.category})` : it.name;
@@ -341,15 +380,15 @@ export async function generateInvoicePdfDoc(
       tableRows.push([
         `${extraDesc}${dateInfo}`,
         `${it.quantity}`,
-        `₹${Number(it.unitPrice || 0).toLocaleString("en-IN", { minimumFractionDigits: 2 })}`,
-        `₹${Number(it.totalAmount || 0).toLocaleString("en-IN", { minimumFractionDigits: 2 })}`,
+        formatCurrency(it.unitPrice),
+        formatCurrency(it.totalAmount),
       ]);
     }
   }
 
   autoTable(doc, {
     startY: currentY,
-    head: [["DESCRIPTION / ITEM PARTICULARS", "NIGHTS / QTY", "UNIT RATE (₹)", "TAXABLE AMOUNT (₹)"]],
+    head: [["DESCRIPTION / ITEM PARTICULARS", "NIGHTS / QTY", "UNIT RATE (Rs.)", "TAXABLE AMOUNT (Rs.)"]],
     body: tableRows,
     theme: "plain",
     headStyles: {
@@ -361,10 +400,10 @@ export async function generateInvoicePdfDoc(
       cellPadding: 2.5,
     },
     columnStyles: {
-      0: { cellWidth: 96 },
+      0: { cellWidth: 92 },
       1: { cellWidth: 26, halign: "center" },
-      2: { cellWidth: 30, halign: "right" },
-      3: { cellWidth: 30, halign: "right", fontStyle: "bold" },
+      2: { cellWidth: 31, halign: "right" },
+      3: { cellWidth: 31, halign: "right", fontStyle: "bold" },
     },
     bodyStyles: {
       fontSize: 7.5,
@@ -376,22 +415,23 @@ export async function generateInvoicePdfDoc(
     alternateRowStyles: {
       fillColor: [250, 250, 250],
     },
-    margin: { left: 14, right: 14 },
+    margin: { left: 15, right: 15 },
   });
 
-  const finalTableY = (doc as any).lastAutoTable.finalY + 4;
+  const finalTableY = (doc as any).lastAutoTable.finalY + 5;
   currentY = finalTableY;
 
-  // 8. Totals & Tax Summary Breakdown (Two Column Box)
-  const summaryBoxWidth = 88;
-  const leftBoxX = 14;
-  const rightBoxX = 196 - summaryBoxWidth;
+  // 8. Totals & Tax Breakdown Section
+  const leftBoxWidth = 86;
+  const rightBoxWidth = 88;
+  const leftBoxX = 15;
+  const rightBoxX = 195 - rightBoxWidth;
 
   // Left Box: Charges Breakdown
   doc.setFillColor(...lightBg);
   doc.setDrawColor(...borderGray);
   doc.setLineWidth(0.3);
-  doc.roundedRect(leftBoxX, currentY, summaryBoxWidth, 28, 2, 2, "FD");
+  doc.roundedRect(leftBoxX, currentY, leftBoxWidth, 29, 2, 2, "FD");
 
   doc.setFont("helvetica", "bold");
   doc.setFontSize(6.5);
@@ -401,33 +441,33 @@ export async function generateInvoicePdfDoc(
   doc.setFont("helvetica", "normal");
   doc.setFontSize(7.5);
   doc.setTextColor(...darkText);
-  doc.text("Room Tariff Charges:", leftBoxX + 4, currentY + 11);
-  doc.text(`₹${Number(data.roomCharges || 0).toLocaleString("en-IN", { minimumFractionDigits: 2 })}`, leftBoxX + summaryBoxWidth - 4, currentY + 11, { align: "right" });
+  doc.text("Room Tariff Charges:", leftBoxX + 4, currentY + 11.5);
+  doc.text(formatCurrency(data.roomCharges), leftBoxX + leftBoxWidth - 4, currentY + 11.5, { align: "right" });
 
   const extraTotal = data.items?.reduce((sum, item) => sum + Number(item.totalAmount || 0), 0) || 0;
   if (extraTotal > 0) {
-    doc.text("Items & Extra Services:", leftBoxX + 4, currentY + 16);
-    doc.text(`₹${extraTotal.toLocaleString("en-IN", { minimumFractionDigits: 2 })}`, leftBoxX + summaryBoxWidth - 4, currentY + 16, { align: "right" });
+    doc.text("Items & Extra Services:", leftBoxX + 4, currentY + 16.5);
+    doc.text(formatCurrency(extraTotal), leftBoxX + leftBoxWidth - 4, currentY + 16.5, { align: "right" });
   }
 
   doc.setDrawColor(...borderGray);
-  doc.line(leftBoxX + 4, currentY + 20, leftBoxX + summaryBoxWidth - 4, currentY + 20);
+  doc.line(leftBoxX + 4, currentY + 20.5, leftBoxX + leftBoxWidth - 4, currentY + 20.5);
   doc.setFontSize(7);
   doc.setTextColor(...slateText);
-  doc.text("Total Stay Duration:", leftBoxX + 4, currentY + 25);
-  doc.text(`${data.numberOfNights} Nights`, leftBoxX + summaryBoxWidth - 4, currentY + 25, { align: "right" });
+  doc.text("Total Stay Duration:", leftBoxX + 4, currentY + 25.5);
+  doc.text(`${data.numberOfNights} Nights`, leftBoxX + leftBoxWidth - 4, currentY + 25.5, { align: "right" });
 
   // Right Box: Totals & Tax Calculations
   const taxPct = data.taxPercentage || 0;
   const taxAmt = data.taxAmount || 0;
   const halfRate = Math.round((taxPct / 2) * 100) / 100;
   const halfTax = Math.round((taxAmt / 2) * 100) / 100;
-  const rightBoxHeight = isNonGst ? 36 : 48;
+  const rightBoxHeight = isNonGst ? 37 : 49;
 
   doc.setFillColor(...lightBg);
   doc.setDrawColor(...borderGray);
   doc.setLineWidth(0.3);
-  doc.roundedRect(rightBoxX, currentY, summaryBoxWidth, rightBoxHeight, 2, 2, "FD");
+  doc.roundedRect(rightBoxX, currentY, rightBoxWidth, rightBoxHeight, 2, 2, "FD");
 
   let rightY = currentY + 5;
   doc.setFont("helvetica", "normal");
@@ -436,14 +476,14 @@ export async function generateInvoicePdfDoc(
   doc.text("Subtotal (Tariff + Services):", rightBoxX + 4, rightY);
   doc.setFont("helvetica", "bold");
   doc.setTextColor(...darkText);
-  doc.text(`₹${Number(data.subtotal || 0).toLocaleString("en-IN", { minimumFractionDigits: 2 })}`, rightBoxX + summaryBoxWidth - 4, rightY, { align: "right" });
+  doc.text(formatCurrency(data.subtotal), rightBoxX + rightBoxWidth - 4, rightY, { align: "right" });
   rightY += 5;
 
   if (data.discountAmount && data.discountAmount > 0) {
     doc.setFont("helvetica", "normal");
     doc.setTextColor(...emeraldGreen);
     doc.text("Promotional Discount:", rightBoxX + 4, rightY);
-    doc.text(`-₹${Number(data.discountAmount).toLocaleString("en-IN", { minimumFractionDigits: 2 })}`, rightBoxX + summaryBoxWidth - 4, rightY, { align: "right" });
+    doc.text(`-${formatCurrency(data.discountAmount)}`, rightBoxX + rightBoxWidth - 4, rightY, { align: "right" });
     rightY += 5;
   }
 
@@ -451,30 +491,30 @@ export async function generateInvoicePdfDoc(
     doc.setFont("helvetica", "normal");
     doc.setTextColor(...slateText);
     doc.text(`CGST (${halfRate}%):`, rightBoxX + 4, rightY);
-    doc.text(`₹${halfTax.toLocaleString("en-IN", { minimumFractionDigits: 2 })}`, rightBoxX + summaryBoxWidth - 4, rightY, { align: "right" });
+    doc.text(formatCurrency(halfTax), rightBoxX + rightBoxWidth - 4, rightY, { align: "right" });
     rightY += 4.5;
 
     doc.text(`SGST (${halfRate}%):`, rightBoxX + 4, rightY);
-    doc.text(`₹${halfTax.toLocaleString("en-IN", { minimumFractionDigits: 2 })}`, rightBoxX + summaryBoxWidth - 4, rightY, { align: "right" });
+    doc.text(formatCurrency(halfTax), rightBoxX + rightBoxWidth - 4, rightY, { align: "right" });
     rightY += 4.5;
 
     doc.setFont("helvetica", "bold");
     doc.setTextColor(...darkText);
     doc.text(`Total GST (${taxPct}%):`, rightBoxX + 4, rightY);
-    doc.text(`₹${Number(taxAmt).toLocaleString("en-IN", { minimumFractionDigits: 2 })}`, rightBoxX + summaryBoxWidth - 4, rightY, { align: "right" });
+    doc.text(formatCurrency(taxAmt), rightBoxX + rightBoxWidth - 4, rightY, { align: "right" });
     rightY += 5;
   }
 
   // Divider
   doc.setDrawColor(...borderGray);
-  doc.line(rightBoxX + 4, rightY - 1, rightBoxX + summaryBoxWidth - 4, rightY - 1);
+  doc.line(rightBoxX + 4, rightY - 1, rightBoxX + rightBoxWidth - 4, rightY - 1);
 
   // Final Bill Amount
   doc.setFont("helvetica", "bold");
   doc.setFontSize(9);
   doc.setTextColor(...primaryBurgundy);
   doc.text("Final Bill Amount:", rightBoxX + 4, rightY + 3.5);
-  doc.text(`₹${Number(data.totalAmount || 0).toLocaleString("en-IN", { minimumFractionDigits: 2 })}`, rightBoxX + summaryBoxWidth - 4, rightY + 3.5, { align: "right" });
+  doc.text(formatCurrency(data.totalAmount), rightBoxX + rightBoxWidth - 4, rightY + 3.5, { align: "right" });
   rightY += 7.5;
 
   // Advance & Paid
@@ -482,7 +522,7 @@ export async function generateInvoicePdfDoc(
   doc.setFontSize(7.5);
   doc.setTextColor(...emeraldGreen);
   doc.text("Advance & Paid to Date:", rightBoxX + 4, rightY);
-  doc.text(`₹${Number(data.totalPaid || 0).toLocaleString("en-IN", { minimumFractionDigits: 2 })}`, rightBoxX + summaryBoxWidth - 4, rightY, { align: "right" });
+  doc.text(formatCurrency(data.totalPaid), rightBoxX + rightBoxWidth - 4, rightY, { align: "right" });
   rightY += 5;
 
   // Net Balance
@@ -491,28 +531,30 @@ export async function generateInvoicePdfDoc(
   if (isSettled) {
     doc.setTextColor(...emeraldGreen);
     doc.text("Balance (Settled):", rightBoxX + 4, rightY);
-    doc.text("₹0.00", rightBoxX + summaryBoxWidth - 4, rightY, { align: "right" });
+    doc.text("Rs. 0.00", rightBoxX + rightBoxWidth - 4, rightY, { align: "right" });
   } else {
     doc.setTextColor(...roseRed);
     doc.text("Net Balance Due:", rightBoxX + 4, rightY);
-    doc.text(`₹${Number(data.balanceAmount).toLocaleString("en-IN", { minimumFractionDigits: 2 })}`, rightBoxX + summaryBoxWidth - 4, rightY, { align: "right" });
+    doc.text(formatCurrency(data.balanceAmount), rightBoxX + rightBoxWidth - 4, rightY, { align: "right" });
   }
 
-  currentY += rightBoxHeight + 6;
+  currentY += rightBoxHeight + 8;
 
   // 9. Terms & Hotel Policies + Authorized Signatory
   const termsY = currentY;
   doc.setFont("helvetica", "bold");
   doc.setFontSize(6.5);
   doc.setTextColor(...slateText);
-  doc.text("TERMS & CONDITIONS & HOTEL POLICIES", 14, termsY);
+  doc.text("TERMS & CONDITIONS & HOTEL POLICIES", 15, termsY);
 
   const defaultTerms = [
     "1. All guests must provide valid photo ID upon check-in.",
     "2. Room charges are non-refundable after standard cancellation period.",
-    "3. Any damage to hotel property will be charged to the guest.",
-    "4. Disputes are subject to local jurisdiction.",
+    "3. Goods & Services Tax (GST) charged as per applicable Govt. of India rules.",
+    "4. Any damage to hotel property will be charged to the guest.",
+    "5. Disputes are subject to local jurisdiction.",
   ];
+
   let termsList = defaultTerms;
   if (data.termsAndConditions) {
     if (Array.isArray(data.termsAndConditions) && data.termsAndConditions.length > 0) {
@@ -530,18 +572,18 @@ export async function generateInvoicePdfDoc(
   doc.setFontSize(6.5);
   doc.setTextColor(...slateText);
   let termLineY = termsY + 4;
-  for (const t of termsList.slice(0, 4)) {
-    doc.text(t, 14, termLineY);
+  for (const t of termsList.slice(0, 5)) {
+    doc.text(t, 15, termLineY, { maxWidth: 120 });
     termLineY += 3.5;
   }
   doc.setFontSize(5.8);
-  doc.text("Computer generated bill. No signature required if electronically verified.", 14, termLineY + 1);
+  doc.text("Computer generated bill. No signature required if electronically verified.", 15, termLineY + 1.5);
 
   // Authorized Signatory on the right
-  const sigX = 150;
+  const sigX = 145;
   doc.setDrawColor(...borderGray);
   doc.setLineDashPattern([1, 1], 0);
-  doc.line(sigX, termsY + 12, 196, termsY + 12);
+  doc.line(sigX, termsY + 13, 195, termsY + 13);
   doc.setLineDashPattern([], 0);
 
   const sigTitle = data.signatoryTitle || data.signatoryText || config?.signatoryTitle || "Authorized Signatory";
@@ -550,15 +592,15 @@ export async function generateInvoicePdfDoc(
   doc.setFont("helvetica", "bold");
   doc.setFontSize(7.5);
   doc.setTextColor(...darkText);
-  doc.text(sigTitle, (sigX + 196) / 2, termsY + 16, { align: "center" });
+  doc.text(sigTitle, (sigX + 195) / 2, termsY + 17, { align: "center" });
 
   doc.setFont("helvetica", "normal");
   doc.setFontSize(6.5);
   doc.setTextColor(...slateText);
-  doc.text(sigDept, (sigX + 196) / 2, termsY + 19.5, { align: "center" });
-  doc.text(hotelName, (sigX + 196) / 2, termsY + 23, { align: "center" });
+  doc.text(sigDept, (sigX + 195) / 2, termsY + 20.5, { align: "center" });
+  doc.text(hotelName, (sigX + 195) / 2, termsY + 24, { align: "center" });
 
-  // 10. Warm Hospitality Greeting & Bottom Accent
+  // 10. Warm Hospitality Greeting & Bottom Accent Stripe
   const bottomGreetingY = 286;
   doc.setFont("helvetica", "italic");
   doc.setFontSize(7.5);
