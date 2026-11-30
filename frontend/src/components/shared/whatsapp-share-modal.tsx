@@ -31,7 +31,7 @@ import {
   getWhatsAppInvoiceMessage,
   InvoiceWhatsAppParams,
 } from "@/lib/whatsapp";
-import { InvoicePdfData, downloadInvoicePdf } from "@/lib/invoice-pdf";
+import { InvoicePdfData, downloadInvoicePdf, generateInvoicePdfBlob } from "@/lib/invoice-pdf";
 import { ReceiptDesignConfig } from "@/types";
 
 export interface WhatsAppShareModalProps {
@@ -201,14 +201,8 @@ export function WhatsAppShareModal({
                 +91
               </span>
               <Input
-                value={recipientNumber.replace(/^\+?91/, "").replace(/^0/, "")}
-                onChange={(e) => {
-                  let val = e.target.value.replace(/\D/g, "");
-                  if (val.length > 10 && val.startsWith("91")) {
-                    val = val.slice(2);
-                  }
-                  setRecipientNumber(val);
-                }}
+                value={recipientNumber.replace(/^\+?91/, "")}
+                onChange={(e) => setRecipientNumber(e.target.value)}
                 placeholder="e.g. 9876543210"
                 className="pl-11 h-9 text-xs font-mono font-bold tracking-wider border-[#E8DDD8]"
               />
