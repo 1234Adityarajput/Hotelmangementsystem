@@ -31,7 +31,7 @@ import {
   getWhatsAppInvoiceMessage,
   InvoiceWhatsAppParams,
 } from "@/lib/whatsapp";
-import { InvoicePdfData, downloadInvoicePdf, generateInvoicePdfBlob } from "@/lib/invoice-pdf";
+import { InvoicePdfData, downloadInvoicePdf } from "@/lib/invoice-pdf";
 import { ReceiptDesignConfig } from "@/types";
 
 export interface WhatsAppShareModalProps {
@@ -107,7 +107,7 @@ export function WhatsAppShareModal({
     }
   };
 
-  // Handle Primary WhatsApp Share (Shares PDF File directly with message)
+  // Handle Primary WhatsApp Share (Opens direct chat with customer's number + downloads PDF)
   const handleShareWhatsApp = async () => {
     const cleanPhone = formatWhatsAppNumber(recipientNumber);
     if (!cleanPhone || cleanPhone.length < 10) {
@@ -117,37 +117,15 @@ export function WhatsAppShareModal({
 
     setIsProcessing(true);
     try {
-      // 1. Generate the official PDF Blob & File
-      const { file } = await generateInvoicePdfBlob(pdfData, config);
-
-      // 2. Check if browser supports Web Share API with files (Shares PDF file directly)
-      if (typeof navigator !== "undefined" && typeof navigator.canShare === "function") {
-        try {
-          if (navigator.canShare({ files: [file] })) {
-            await navigator.share({
-              files: [file],
-              title: `${pdfData.hotelName || "Hotel Radha Palace"} - ${pdfData.referenceNumber}`,
-              text: customMessage,
-            });
-            toast.success("Invoice PDF & message shared to WhatsApp!");
-            onOpenChange(false);
-            return;
-          }
-        } catch (shareErr: any) {
-          if (shareErr.name === "AbortError") {
-            setIsProcessing(false);
-            return;
-          }
-        }
-      }
-
-      // 3. Fallback: Download the PDF & open customer WhatsApp chat directly
+      // 1. Download official PDF to computer
       await downloadInvoicePdf(pdfData, config);
+
+      // 2. Open WhatsApp directly to customer's chat with pre-filled message (NO search needed!)
       const waUrl = getWhatsAppUrl(cleanPhone, customMessage);
       window.open(waUrl, "_blank", "noopener,noreferrer");
 
       toast.success(
-        `PDF downloaded! WhatsApp opened for ${pdfData.guestName || "Guest"}.`,
+        `PDF downloaded! Opening direct WhatsApp chat for ${pdfData.guestName || "guest"}...`,
         { duration: 5000 }
       );
 
@@ -305,7 +283,7 @@ export function WhatsAppShareModal({
             disabled={!isPhoneValid || isProcessing}
             onClick={handleShareWhatsApp}
             className="w-full sm:w-auto bg-[#25D366] hover:bg-[#20ba5a] text-white text-xs font-semibold px-4 h-9 flex items-center justify-center gap-1.5 shadow-sm transition-all"
-            title="Share PDF Document & Message directly to WhatsApp"
+            title="Download PDF & Open Direct WhatsApp Chat with Guest"
           >
             {isProcessing ? (
               <>
@@ -315,7 +293,7 @@ export function WhatsAppShareModal({
             ) : (
               <>
                 <WhatsAppIcon className="w-4 h-4 fill-white" />
-                <span>Share PDF on WhatsApp</span>
+                <span>Send on WhatsApp</span>
               </>
             )}
           </Button>
