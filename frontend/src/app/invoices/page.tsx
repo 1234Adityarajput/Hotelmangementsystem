@@ -35,15 +35,9 @@ import { bookingsService } from "@/services/bookings.service";
 import { paymentsService } from "@/services/payments.service";
 import { settingsService, defaultReceiptDesign } from "@/services/settings.service";
 import { ReceiptDocument } from "@/components/shared/receipt-document";
-import {
-  WhatsAppIcon,
-  formatWhatsAppNumber,
-  getWhatsAppUrl,
-  getWhatsAppInvoiceMessage,
-  InvoiceWhatsAppParams,
-} from "@/lib/whatsapp";
+import { WhatsAppIcon } from "@/lib/whatsapp";
 import { WhatsAppShareModal } from "@/components/shared/whatsapp-share-modal";
-import { InvoicePdfData, downloadInvoicePdf } from "@/lib/invoice-pdf";
+import { InvoicePdfData } from "@/lib/invoice-pdf";
 import { Invoice, Booking, ReceiptDesignConfig } from "@/types";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -118,115 +112,19 @@ export default function InvoicesPage() {
   // Quick WhatsApp Share state from table / history list
   const [tableWhatsAppOpen, setTableWhatsAppOpen] = useState(false);
   const [whatsAppInvoiceData, setWhatsAppInvoiceData] = useState<any | null>(null);
-  const [isQuickSharingWhatsApp, setIsQuickSharingWhatsApp] = useState<string | null>(null);
 
-  // Direct 1-Click WhatsApp Share from Table / History
   const handleQuickWhatsApp = async (inv: any) => {
     try {
-      setIsQuickSharingWhatsApp(inv.id);
-      let fullInv = inv;
-      if (!inv.booking || !inv.booking.room) {
-        fullInv = await billingService.findOne(inv.id);
+      if (inv.booking && inv.booking.room) {
+        setWhatsAppInvoiceData(inv);
+      } else {
+        const fullInv = await billingService.findOne(inv.id);
+        setWhatsAppInvoiceData(fullInv);
       }
-      setWhatsAppInvoiceData(fullInv);
-
-      const guestPhone =
-        fullInv.booking?.primaryGuest?.mobileNumber ||
-        fullInv.guestMobile ||
-        fullInv.mobileNumber ||
-        "";
-      const cleanPhone = formatWhatsAppNumber(guestPhone);
-
-      // If mobile number missing or invalid (< 10 digits), open modal
-      if (!cleanPhone || cleanPhone.length < 10) {
-        toast.info("Please enter the guest's mobile number to send invoice on WhatsApp");
-        setTableWhatsAppOpen(true);
-        return;
-      }
-
-      // Construct pdfData
-      const pdfData: InvoicePdfData = {
-        title: Number(fullInv.taxPercentage) === 0 ? "OFFICIAL GUEST STAY RECEIPT" : "TAX INVOICE & STAY RECEIPT",
-        referenceNumber: fullInv.invoiceNumber,
-        bookingNumber: fullInv.booking?.bookingNumber,
-        issueDate: fullInv.invoiceDate || fullInv.createdAt,
-        hotelName: receiptDesign.hotelName,
-        tagline: receiptDesign.tagline,
-        address: receiptDesign.address,
-        phone: receiptDesign.phone,
-        email: receiptDesign.email,
-        gstin: receiptDesign.gstin,
-        panNumber: receiptDesign.panNumber,
-        state: receiptDesign.state,
-        stateCode: receiptDesign.stateCode,
-        logoUrl: receiptDesign.logoUrl,
-        guestName: fullInv.booking?.primaryGuest?.fullName || fullInv.guestName || "Valued Guest",
-        guestMobile: guestPhone,
-        guestCity: fullInv.booking?.primaryGuest?.city,
-        roomNumber: fullInv.booking?.room?.roomNumber || "N/A",
-        roomType: fullInv.booking?.room?.roomType?.name || "Room",
-        checkInDate: fullInv.booking?.checkInDate,
-        checkOutDate: fullInv.booking?.checkOutDate || fullInv.booking?.expectedCheckOutDate,
-        checkInTime: receiptDesign.checkInTime,
-        checkOutTime: receiptDesign.checkOutTime,
-        numberOfNights: fullInv.booking?.numberOfNights || 1,
-        roomRatePerNight: fullInv.booking?.roomPricePerNight || Number(fullInv.subtotalAmount),
-        roomCharges: Number(fullInv.subtotalAmount),
-        items: (fullInv.booking?.bookingItems || []).map((item: any) => ({
-          name: item.itemNameSnapshot,
-          quantity: item.quantity,
-          unitPrice: Number(item.unitPrice),
-          totalAmount: Number(item.totalAmount),
-        })),
-        subtotal: Number(fullInv.subtotalAmount),
-        discountAmount: Number(fullInv.discountAmount || 0),
-        billingMode: Number(fullInv.taxPercentage) === 0 ? "WITHOUT_GST" : "WITH_GST",
-        taxPercentage: Number(fullInv.taxPercentage || 0),
-        taxAmount: Number(fullInv.taxAmount || 0),
-        totalAmount: Number(fullInv.totalAmount),
-        totalPaid: Number(fullInv.paidAmount || 0),
-        balanceAmount: Number(fullInv.balanceAmount || 0),
-        isFullySettled: Number(fullInv.balanceAmount || 0) <= 0,
-        termsAndConditions: receiptDesign.termsAndConditions,
-        signatoryTitle: receiptDesign.signatoryTitle,
-        signatoryDepartment: receiptDesign.signatoryDepartment,
-        thankYouMessage: receiptDesign.thankYouMessage,
-      };
-
-      // 1. Download official invoice PDF
-      await downloadInvoicePdf(pdfData, receiptDesign);
-
-      // 2. Open WhatsApp chat directly with the customer
-      const params: InvoiceWhatsAppParams = {
-        guestName: pdfData.guestName || "Valued Guest",
-        mobileNumber: cleanPhone,
-        invoiceNumber: pdfData.referenceNumber || "N/A",
-        bookingNumber: pdfData.bookingNumber,
-        roomNumber: pdfData.roomNumber,
-        roomType: pdfData.roomType,
-        checkInDate: pdfData.checkInDate,
-        checkOutDate: pdfData.checkOutDate,
-        numberOfNights: pdfData.numberOfNights,
-        totalAmount: pdfData.totalAmount,
-        totalPaid: pdfData.totalPaid,
-        balanceAmount: pdfData.balanceAmount,
-        isFullySettled: pdfData.isFullySettled,
-        hotelName: receiptDesign.hotelName || "Hotel Radha Palace",
-        hotelPhone: receiptDesign.phone || "+91 98765 43210",
-      };
-
-      const msg = getWhatsAppInvoiceMessage(params);
-      window.open(getWhatsAppUrl(cleanPhone, msg), "_blank", "noopener,noreferrer");
-
-      toast.success(
-        `PDF downloaded! Opening WhatsApp chat for ${pdfData.guestName}...`,
-        { duration: 5000 }
-      );
-    } catch (err: any) {
-      toast.error(`WhatsApp share error: ${err.message || "Failed"}`);
       setTableWhatsAppOpen(true);
-    } finally {
-      setIsQuickSharingWhatsApp(null);
+    } catch {
+      setWhatsAppInvoiceData(inv);
+      setTableWhatsAppOpen(true);
     }
   };
 
@@ -819,16 +717,11 @@ export default function InvoicesPage() {
                       <Button
                         variant="ghost"
                         size="sm"
-                        disabled={isQuickSharingWhatsApp === inv.id}
                         onClick={() => handleQuickWhatsApp(inv)}
                         className="h-7 px-2 text-[#25D366] hover:bg-emerald-50 hover:text-[#128C7E]"
                         title="Share Invoice & PDF on WhatsApp"
                       >
-                        {isQuickSharingWhatsApp === inv.id ? (
-                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                        ) : (
-                          <WhatsAppIcon className="w-3.5 h-3.5" />
-                        )}
+                        <WhatsAppIcon className="w-3.5 h-3.5" />
                       </Button>
                       {Number(inv.balanceAmount) > 0 && inv.invoiceStatus !== "CANCELLED" && (
                         <Button
@@ -1558,16 +1451,11 @@ export default function InvoicesPage() {
                           <Button
                             size="sm"
                             variant="outline"
-                            disabled={isQuickSharingWhatsApp === item.id}
                             onClick={() => handleQuickWhatsApp(item)}
                             className="h-7 text-xs border-[#25D366]/40 text-[#128C7E] hover:bg-emerald-50 flex items-center gap-1"
                             title="Share on WhatsApp"
                           >
-                            {isQuickSharingWhatsApp === item.id ? (
-                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                            ) : (
-                              <WhatsAppIcon className="w-3.5 h-3.5" />
-                            )}
+                            <WhatsAppIcon className="w-3.5 h-3.5" />
                             <span className="hidden sm:inline">WhatsApp</span>
                           </Button>
                         </>

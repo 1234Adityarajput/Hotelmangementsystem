@@ -13,19 +13,11 @@ import {
   Calendar,
   CreditCard,
   ShieldCheck,
-  Loader2,
 } from "lucide-react";
-import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import {
-  WhatsAppIcon,
-  formatWhatsAppNumber,
-  getWhatsAppUrl,
-  getWhatsAppInvoiceMessage,
-  InvoiceWhatsAppParams,
-} from "@/lib/whatsapp";
+import { WhatsAppIcon } from "@/lib/whatsapp";
 import { WhatsAppShareModal } from "@/components/shared/whatsapp-share-modal";
-import { InvoicePdfData, InvoicePdfItem, downloadInvoicePdf } from "@/lib/invoice-pdf";
+import { InvoicePdfData, InvoicePdfItem } from "@/lib/invoice-pdf";
 
 export interface ReceiptDocumentProps {
   config: ReceiptDesignConfig;
@@ -181,59 +173,8 @@ export function ReceiptDocument({
       ? config.logoUrl
       : "/radha-krishna-logo.jpg";
 
-  // WhatsApp Share State
+  // WhatsApp Share Dialog State
   const [whatsAppModalOpen, setWhatsAppModalOpen] = useState(false);
-  const [isSharingWhatsApp, setIsSharingWhatsApp] = useState(false);
-
-  // Direct 1-Click WhatsApp Share: downloads PDF & opens customer chat immediately
-  const handleDirectWhatsAppShare = async () => {
-    const cleanPhone = formatWhatsAppNumber(guestMobile);
-    // If phone number is not available or incomplete, open modal to let user input/edit it
-    if (!cleanPhone || cleanPhone.length < 10) {
-      toast.info("Please enter the guest's mobile number to send bill via WhatsApp");
-      setWhatsAppModalOpen(true);
-      return;
-    }
-
-    try {
-      setIsSharingWhatsApp(true);
-      // 1. Download official PDF directly to device
-      await downloadInvoicePdf(pdfData, config);
-
-      // 2. Prepare pre-filled WhatsApp message
-      const params: InvoiceWhatsAppParams = {
-        guestName: guestName || "Valued Guest",
-        mobileNumber: cleanPhone,
-        invoiceNumber: referenceNumber || "N/A",
-        bookingNumber: bookingRef,
-        roomNumber,
-        roomType,
-        checkInDate,
-        checkOutDate,
-        numberOfNights,
-        totalAmount,
-        totalPaid,
-        balanceAmount,
-        isFullySettled,
-        hotelName: config.hotelName || "Hotel Radha Palace",
-        hotelPhone: config.phone || "+91 98765 43210",
-      };
-      const message = getWhatsAppInvoiceMessage(params);
-
-      // 3. Open WhatsApp chat directly with the customer's phone number
-      const waUrl = getWhatsAppUrl(cleanPhone, message);
-      window.open(waUrl, "_blank", "noopener,noreferrer");
-
-      toast.success(
-        `PDF downloaded! Opening WhatsApp chat for ${guestName || "guest"}...`,
-        { duration: 5000 }
-      );
-    } catch (err: any) {
-      toast.error(`WhatsApp sharing error: ${err.message || "Failed"}`);
-    } finally {
-      setIsSharingWhatsApp(false);
-    }
-  };
 
   // Prepare normalized items for PDF generation & sharing
   const pdfItems: InvoicePdfItem[] = isFolio
@@ -310,23 +251,13 @@ export function ReceiptDocument({
           {showWhatsAppButton && (
             <Button
               type="button"
-              disabled={isSharingWhatsApp}
-              onClick={handleDirectWhatsAppShare}
+              onClick={() => setWhatsAppModalOpen(true)}
               size="sm"
               className="bg-[#25D366] hover:bg-[#20ba5a] text-white text-xs font-semibold shadow-xs transition-all flex items-center gap-1.5"
-              title="Download PDF & Open Customer WhatsApp Chat directly"
+              title="Share Bill & PDF on WhatsApp with guest"
             >
-              {isSharingWhatsApp ? (
-                <>
-                  <Loader2 className="w-4 h-4 animate-spin text-white" />
-                  <span>Preparing PDF...</span>
-                </>
-              ) : (
-                <>
-                  <WhatsAppIcon className="w-4 h-4 fill-white" />
-                  <span>Share on WhatsApp</span>
-                </>
-              )}
+              <WhatsAppIcon className="w-4 h-4 fill-white" />
+              <span>Share on WhatsApp</span>
             </Button>
           )}
 

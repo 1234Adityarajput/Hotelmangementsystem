@@ -46,15 +46,9 @@ import { paymentsService } from "@/services/payments.service";
 import { itemsService } from "@/services/items.service";
 import { settingsService, defaultReceiptDesign } from "@/services/settings.service";
 import { ReceiptDocument } from "@/components/shared/receipt-document";
-import {
-  WhatsAppIcon,
-  formatWhatsAppNumber,
-  getWhatsAppUrl,
-  getWhatsAppInvoiceMessage,
-  InvoiceWhatsAppParams,
-} from "@/lib/whatsapp";
+import { WhatsAppIcon } from "@/lib/whatsapp";
 import { WhatsAppShareModal } from "@/components/shared/whatsapp-share-modal";
-import { InvoicePdfData, downloadInvoicePdf } from "@/lib/invoice-pdf";
+import { InvoicePdfData } from "@/lib/invoice-pdf";
 import { BillingComponentBreakdown, Item, ItemCategory, Invoice, Payment, ReceiptDesignConfig } from "@/types";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -103,108 +97,6 @@ export default function AutomaticBillingPage() {
   const [paymentBillingMode, setPaymentBillingMode] = useState<"WITH_GST" | "WITHOUT_GST">("WITH_GST");
   const [receiptDesign, setReceiptDesign] = useState<ReceiptDesignConfig>(defaultReceiptDesign);
   const [folioWhatsAppOpen, setFolioWhatsAppOpen] = useState(false);
-  const [isFolioSharingWhatsApp, setIsFolioSharingWhatsApp] = useState(false);
-
-  // Direct 1-click WhatsApp share: downloads Folio PDF & opens customer chat immediately
-  const handleFolioWhatsApp = async (folio: any) => {
-    if (!folio) return;
-    const cleanPhone = formatWhatsAppNumber(folio.guestMobile);
-    if (!cleanPhone || cleanPhone.length < 10) {
-      toast.info("Please enter the guest's mobile number to send folio via WhatsApp");
-      setFolioWhatsAppOpen(true);
-      return;
-    }
-
-    try {
-      setIsFolioSharingWhatsApp(true);
-      const isNonGstMode =
-        billingMode === "WITHOUT_GST" || (folioTaxRates[folio.bookingId] ?? currentFolioTaxRate) === 0;
-      const folioRate = folioTaxRates[folio.bookingId] ?? currentFolioTaxRate;
-
-      const pdfData: InvoicePdfData = {
-        title: isNonGstMode ? "OFFICIAL GUEST STAY FOLIO & RECEIPT" : "TAX INVOICE & STAY RECEIPT",
-        referenceNumber: folio.bookingNumber || "FOLIO-001",
-        bookingNumber: folio.bookingNumber,
-        issueDate: new Date(),
-        hotelName: receiptDesign.hotelName,
-        tagline: receiptDesign.tagline,
-        address: receiptDesign.address,
-        phone: receiptDesign.phone,
-        email: receiptDesign.email,
-        gstin: receiptDesign.gstin,
-        panNumber: receiptDesign.panNumber,
-        state: receiptDesign.state,
-        stateCode: receiptDesign.stateCode,
-        logoUrl: receiptDesign.logoUrl,
-        guestName: folio.guestName || "Guest",
-        guestMobile: folio.guestMobile || "",
-        roomNumber: folio.roomNumber || "101",
-        roomType: folio.roomType || "Deluxe Room",
-        checkInDate: folio.checkInDate || "",
-        checkOutDate: folio.expectedCheckOutDate || "",
-        checkInTime: receiptDesign.checkInTime,
-        checkOutTime: receiptDesign.checkOutTime,
-        numberOfNights: folio.numberOfNights || 1,
-        roomRatePerNight: folio.roomRatePerNight || 1200,
-        roomCharges: folio.roomCharges || 1200,
-        items: (folio.itemizedCharges || []).map((it: any) => ({
-          name: it.name,
-          category: it.billingComponent,
-          quantity: it.quantity,
-          unitPrice: it.unitPrice,
-          totalAmount: it.totalAmount,
-          date: it.date,
-        })),
-        subtotal: folio.subtotal || 1200,
-        discountAmount: folio.discountAmount || 0,
-        billingMode: isNonGstMode ? "WITHOUT_GST" : "WITH_GST",
-        taxPercentage: isNonGstMode ? 0 : folioRate,
-        taxAmount: isNonGstMode ? 0 : folio.taxAmount,
-        totalAmount: isNonGstMode ? (folio.subtotal || 1200) : folio.finalBill,
-        totalPaid: folio.payments?.totalPaymentsReceived || 0,
-        balanceAmount: folio.remainingBalance || 0,
-        isFullySettled: (folio.remainingBalance || 0) <= 0,
-        termsAndConditions: receiptDesign.termsAndConditions,
-        signatoryTitle: receiptDesign.signatoryTitle,
-        signatoryDepartment: receiptDesign.signatoryDepartment,
-        thankYouMessage: receiptDesign.thankYouMessage,
-      };
-
-      // 1. Download Folio PDF
-      await downloadInvoicePdf(pdfData, receiptDesign);
-
-      // 2. Open WhatsApp customer chat directly
-      const params: InvoiceWhatsAppParams = {
-        guestName: folio.guestName || "Valued Guest",
-        mobileNumber: cleanPhone,
-        invoiceNumber: folio.bookingNumber || "FOLIO-001",
-        bookingNumber: folio.bookingNumber,
-        roomNumber: folio.roomNumber,
-        roomType: folio.roomType,
-        checkInDate: folio.checkInDate,
-        checkOutDate: folio.expectedCheckOutDate,
-        numberOfNights: folio.numberOfNights,
-        totalAmount: isNonGstMode ? (folio.subtotal || 1200) : folio.finalBill,
-        totalPaid: folio.payments?.totalPaymentsReceived || 0,
-        balanceAmount: folio.remainingBalance || 0,
-        isFullySettled: (folio.remainingBalance || 0) <= 0,
-        hotelName: receiptDesign.hotelName || "Hotel Radha Palace",
-        hotelPhone: receiptDesign.phone || "+91 98765 43210",
-      };
-
-      const msg = getWhatsAppInvoiceMessage(params);
-      window.open(getWhatsAppUrl(cleanPhone, msg), "_blank", "noopener,noreferrer");
-
-      toast.success(
-        `Folio PDF downloaded! Opening WhatsApp chat for ${folio.guestName || "guest"}...`,
-        { duration: 5000 }
-      );
-    } catch (err: any) {
-      toast.error(`WhatsApp share error: ${err.message || "Failed"}`);
-    } finally {
-      setIsFolioSharingWhatsApp(false);
-    }
-  };
 
   // Quick Charge Modal
   const [chargeModalOpen, setChargeModalOpen] = useState(false);
@@ -1965,22 +1857,12 @@ export default function AutomaticBillingPage() {
                     </Button>
                     <Button
                       size="sm"
-                      disabled={isFolioSharingWhatsApp}
-                      onClick={() => handleFolioWhatsApp(selectedFolio)}
+                      onClick={() => setFolioWhatsAppOpen(true)}
                       className="bg-[#25D366] hover:bg-[#20ba5a] text-white text-xs h-9 font-semibold flex items-center gap-1.5 shadow-xs"
-                      title="Download PDF & Open Customer WhatsApp Chat directly"
+                      title="Share Folio & PDF on WhatsApp with guest"
                     >
-                      {isFolioSharingWhatsApp ? (
-                        <>
-                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                          <span>Preparing PDF...</span>
-                        </>
-                      ) : (
-                        <>
-                          <WhatsAppIcon className="w-4 h-4 fill-white" />
-                          <span>WhatsApp Folio &amp; PDF</span>
-                        </>
-                      )}
+                      <WhatsAppIcon className="w-4 h-4 fill-white" />
+                      <span>WhatsApp Folio &amp; PDF</span>
                     </Button>
                   </div>
 

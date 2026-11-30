@@ -107,7 +107,20 @@ export function WhatsAppShareModal({
     }
   };
 
-  // Handle Primary WhatsApp Share (Directly opens chat with customer number & downloads PDF)
+  // Handle Direct WhatsApp Chat (wa.me)
+  const handleOpenDirectChat = () => {
+    const cleanPhone = formatWhatsAppNumber(recipientNumber);
+    if (!cleanPhone || cleanPhone.length < 10) {
+      toast.error("Please enter a valid 10-digit customer mobile number");
+      return;
+    }
+    const waUrl = getWhatsAppUrl(cleanPhone, customMessage);
+    window.open(waUrl, "_blank", "noopener,noreferrer");
+    toast.success(`Opening direct WhatsApp chat for ${cleanPhone}...`);
+    onOpenChange(false);
+  };
+
+  // Handle Primary WhatsApp Share (Shares PDF File directly with message)
   const handleShareWhatsApp = async () => {
     const cleanPhone = formatWhatsAppNumber(recipientNumber);
     if (!cleanPhone || cleanPhone.length < 10) {
@@ -117,15 +130,37 @@ export function WhatsAppShareModal({
 
     setIsProcessing(true);
     try {
-      // 1. Download official PDF to user's computer
-      await downloadInvoicePdf(pdfData, config);
+      // 1. Generate the official PDF Blob & File
+      const { file } = await generateInvoicePdfBlob(pdfData, config);
 
-      // 2. Open WhatsApp directly to customer's chat with pre-filled message
+      // 2. Check if browser supports Web Share API with files (Shares PDF file directly)
+      if (typeof navigator !== "undefined" && typeof navigator.canShare === "function") {
+        try {
+          if (navigator.canShare({ files: [file] })) {
+            await navigator.share({
+              files: [file],
+              title: `${pdfData.hotelName || "Hotel Radha Palace"} - ${pdfData.referenceNumber}`,
+              text: customMessage,
+            });
+            toast.success("Invoice PDF & message shared to WhatsApp!");
+            onOpenChange(false);
+            return;
+          }
+        } catch (shareErr: any) {
+          if (shareErr.name === "AbortError") {
+            setIsProcessing(false);
+            return;
+          }
+        }
+      }
+
+      // 3. Fallback: Download the PDF & open customer WhatsApp chat directly
+      await downloadInvoicePdf(pdfData, config);
       const waUrl = getWhatsAppUrl(cleanPhone, customMessage);
       window.open(waUrl, "_blank", "noopener,noreferrer");
 
       toast.success(
-        `PDF downloaded! WhatsApp chat opened with ${pdfData.guestName || "customer"}. Just click send!`,
+        `PDF downloaded! WhatsApp opened for ${pdfData.guestName || "Guest"}.`,
         { duration: 5000 }
       );
 
@@ -278,25 +313,41 @@ export function WhatsAppShareModal({
             Cancel
           </Button>
 
-          <Button
-            type="button"
-            size="sm"
-            disabled={!isPhoneValid || isProcessing}
-            onClick={handleShareWhatsApp}
-            className="w-full sm:w-auto bg-[#25D366] hover:bg-[#20ba5a] text-white text-xs font-semibold px-4 h-9 flex items-center justify-center gap-1.5 shadow-sm transition-all"
-          >
-            {isProcessing ? (
-              <>
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                <span>Preparing PDF &amp; WhatsApp...</span>
-              </>
-            ) : (
-              <>
-                <WhatsAppIcon className="w-4 h-4 fill-white" />
-                <span>Send on WhatsApp</span>
-              </>
-            )}
-          </Button>
+          <div className="flex items-center gap-2 w-full sm:w-auto">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={!isPhoneValid || isProcessing}
+              onClick={handleOpenDirectChat}
+              className="w-full sm:w-auto border-[#25D366] text-[#128C7E] hover:bg-emerald-50 text-xs font-semibold h-9 flex items-center justify-center gap-1.5"
+              title="Open direct WhatsApp chat with customer phone number"
+            >
+              <Smartphone className="w-3.5 h-3.5 text-[#25D366]" />
+              <span>Direct Chat (wa.me)</span>
+            </Button>
+
+            <Button
+              type="button"
+              size="sm"
+              disabled={!isPhoneValid || isProcessing}
+              onClick={handleShareWhatsApp}
+              className="w-full sm:w-auto bg-[#25D366] hover:bg-[#20ba5a] text-white text-xs font-semibold px-4 h-9 flex items-center justify-center gap-1.5 shadow-sm transition-all"
+              title="Share PDF Document & Message directly to WhatsApp"
+            >
+              {isProcessing ? (
+                <>
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  <span>Preparing PDF &amp; WhatsApp...</span>
+                </>
+              ) : (
+                <>
+                  <WhatsAppIcon className="w-4 h-4 fill-white" />
+                  <span>Share PDF on WhatsApp</span>
+                </>
+              )}
+            </Button>
+          </div>
         </DialogFooter>
       </DialogContent>
     </Dialog>
