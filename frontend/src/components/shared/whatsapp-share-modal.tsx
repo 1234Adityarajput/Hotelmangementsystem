@@ -209,9 +209,8 @@ export function WhatsAppShareModal({
                 ₹{Number(pdfData.totalAmount || 0).toLocaleString("en-IN", { minimumFractionDigits: 2 })}
               </span>
               <span
-                className={`text-[10px] font-semibold block ${
-                  Number(pdfData.balanceAmount || 0) <= 0 ? "text-[#32765B]" : "text-[#B54C44]"
-                }`}
+                className={`text-[10px] font-semibold block ${Number(pdfData.balanceAmount || 0) <= 0 ? "text-[#32765B]" : "text-[#B54C44]"
+                  }`}
               >
                 {Number(pdfData.balanceAmount || 0) <= 0 ? "Settled" : `Due: ₹${Number(pdfData.balanceAmount).toFixed(2)}`}
               </span>
