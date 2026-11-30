@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 280 80" width="280" height="80" fill="none">
+  <!-- Initial Flourish & Capital R -->
+  <path d="M22 62 C28 42, 38 18, 46 14 C52 11, 54 22, 50 64 C48 70, 42 66, 40 58 C44 38, 56 16, 74 16 C86 16, 90 26, 84 38 C78 46, 66 48, 56 46 C68 48, 78 58, 92 58 C102 58, 108 46, 112 36 C116 28, 120 46, 128 46 C136 46, 142 32, 148 18 C151 12, 155 12, 153 26 C151 42, 158 50, 168 50 C178 50, 184 38, 192 36 C200 34, 204 46, 214 46 C224 46, 234 34, 244 32" stroke="#16325C" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- Elegant Swooping Underline Flourish -->
+  <path d="M238 34 C198 64, 132 72, 42 68 C32 67, 28 71, 40 71 C80 71, 168 68, 252 54" stroke="#16325C" stroke-width="2.2" stroke-linecap="round"/>
+  <!-- Terminal Double Accent Dots -->
+  <circle cx="262" cy="51" r="2.2" fill="#16325C"/>
+  <circle cx="272" cy="48" r="2" fill="#16325C"/>
+</svg>

@@ -67,6 +67,9 @@ export interface InvoicePdfData {
   thankYouMessage?: string;
 }
 
+export const OFFICIAL_SIGNATURE_B64 =
+  "data:image/png;base64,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";
+
 /**
  * Standardizes currency formatting to 'Rs. X,XXX.XX' (avoiding broken Unicode Rupee symbol in standard PDF fonts).
  */
@@ -181,28 +184,61 @@ export async function generateInvoicePdfDoc(
   const textStartX = logoLoaded ? 38 : 15;
   const leftMaxContentWidth = 85; // Strict boundary to prevent ANY overlap with right badge / reference
 
-  // 3. Header: Hotel Details (Left Side)
+  // 3. Header: Hotel Details (Left Side) - Dynamic Flowing Layout to Prevent ANY Overlap
+  let leftHeaderY = currentY + 4.5;
   doc.setFont("helvetica", "bold");
-  doc.setFontSize(15);
+  doc.setFontSize(14);
   doc.setTextColor(...primaryBurgundy);
-  doc.text(hotelName, textStartX, currentY + 4.5);
+  doc.text(hotelName, textStartX, leftHeaderY);
+  leftHeaderY += 4.5;
 
-  doc.setFont("helvetica", "normal");
-  doc.setFontSize(7.5);
-  doc.setTextColor(...slateText);
-  doc.text(tagline, textStartX, currentY + 9, { maxWidth: leftMaxContentWidth });
+  if (tagline && tagline.trim()) {
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(7.2);
+    doc.setTextColor(...slateText);
+    const splitTagline = doc.splitTextToSize(tagline.trim(), leftMaxContentWidth);
+    doc.text(splitTagline, textStartX, leftHeaderY);
+    leftHeaderY += splitTagline.length * 3.3;
+  }
 
-  doc.setFontSize(7);
-  doc.setTextColor(...darkText);
-  doc.text(address, textStartX, currentY + 13.5, { maxWidth: leftMaxContentWidth });
+  if (address && address.trim()) {
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(6.8);
+    doc.setTextColor(...darkText);
+    const splitAddress = doc.splitTextToSize(address.trim(), leftMaxContentWidth);
+    doc.text(splitAddress, textStartX, leftHeaderY);
+    leftHeaderY += splitAddress.length * 3.2;
+  }
 
-  doc.setTextColor(...slateText);
-  doc.text(`Tel: ${phone}  |  Email: ${email}`, textStartX, currentY + 17.5, { maxWidth: leftMaxContentWidth });
+  // Contact line: Tel & Email
+  const contactParts: string[] = [];
+  if (phone) contactParts.push(`Tel: ${phone}`);
+  if (email) contactParts.push(`Email: ${email}`);
+  const contactText = contactParts.join("  |  ");
 
-  let taxLine = `State: ${state} (${stateCode})`;
-  if (!isNonGst && gstin) taxLine = `GSTIN: ${gstin}  |  ${taxLine}`;
-  if (!isNonGst && panNumber) taxLine += `  |  PAN: ${panNumber}`;
-  doc.text(taxLine, textStartX, currentY + 21.5, { maxWidth: leftMaxContentWidth });
+  if (contactText) {
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(6.5);
+    doc.setTextColor(...slateText);
+    const splitContact = doc.splitTextToSize(contactText, leftMaxContentWidth);
+    doc.text(splitContact, textStartX, leftHeaderY);
+    leftHeaderY += splitContact.length * 3.0;
+  }
+
+  // Tax Line & State
+  let taxLine = "";
+  if (!isNonGst && gstin) taxLine += `GSTIN: ${gstin}  `;
+  if (!isNonGst && panNumber) taxLine += `PAN: ${panNumber}  `;
+  if (state) taxLine += `State: ${state}${stateCode ? ` (${stateCode})` : ""}`;
+
+  if (taxLine.trim()) {
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(6.5);
+    doc.setTextColor(...slateText);
+    const splitTax = doc.splitTextToSize(taxLine.trim(), leftMaxContentWidth);
+    doc.text(splitTax, textStartX, leftHeaderY);
+    leftHeaderY += splitTax.length * 3.0;
+  }
 
   // 4. Header: Right-Side Document Badge & Reference
   const badgeWidth = 62;
@@ -237,16 +273,19 @@ export async function generateInvoicePdfDoc(
   doc.setTextColor(...slateText);
   doc.text(`Issue Date: ${issueDateStr}`, 195, currentY + 19.5, { align: "right" });
   if (data.bookingNumber) {
-    doc.text(`Booking Ref: ${data.bookingNumber}`, 195, currentY + 23, { align: "right" });
+    doc.text(`Booking Ref: ${data.bookingNumber}`, 195, currentY + 23.5, { align: "right" });
   }
 
-  // 5. Divider Line
-  currentY = 38;
+  const rightSideEndY = currentY + (data.bookingNumber ? 25 : 21);
+  const logoEndY = currentY + 20;
+
+  // 5. Divider Line - Safe position below all left and right header elements
+  const dividerY = Math.max(leftHeaderY + 2.5, rightSideEndY + 2.5, logoEndY, 37);
   doc.setDrawColor(...primaryBurgundy);
   doc.setLineWidth(0.5);
-  doc.line(15, currentY, 195, currentY);
+  doc.line(15, dividerY, 195, dividerY);
 
-  currentY += 4;
+  currentY = dividerY + 3.5;
 
   // 6. Guest & Stay Profile Box (4 Clean Columns)
   const boxHeight = 25;
@@ -581,6 +620,12 @@ export async function generateInvoicePdfDoc(
 
   // Authorized Signatory on the right
   const sigX = 145;
+
+  // Render authentic cursive signature above the line
+  try {
+    doc.addImage(OFFICIAL_SIGNATURE_B64, "PNG", sigX + 5, termsY + 1.5, 40, 11);
+  } catch {}
+
   doc.setDrawColor(...borderGray);
   doc.setLineDashPattern([1, 1], 0);
   doc.line(sigX, termsY + 13, 195, termsY + 13);

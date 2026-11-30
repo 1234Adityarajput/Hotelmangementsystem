@@ -762,9 +762,20 @@ export function ReceiptDocument({
         </div>
 
         {/* Right: Authorized Signatory Block */}
-        {config.showSignatory && (
+        {(config.showSignatory ?? true) && (
           <div className="flex flex-col justify-end items-end sm:items-end text-right">
-            <div className="w-48 text-center pt-8 print:pt-4">
+            <div className="w-48 text-center">
+              {/* Authorized Digital Signature */}
+              <div className="h-12 flex items-end justify-center mb-1">
+                <Image
+                  src="/authorized-signatory.png"
+                  alt="Authorized Signatory"
+                  width={140}
+                  height={40}
+                  unoptimized
+                  className="h-10 w-auto object-contain select-none pointer-events-none"
+                />
+              </div>
               <div
                 className="w-full border-b border-dashed mb-1.5"
                 style={{ borderColor: config.themeColor }}
