@@ -38,6 +38,7 @@ import { ReceiptDocument } from "@/components/shared/receipt-document";
 import { WhatsAppIcon } from "@/lib/whatsapp";
 import { WhatsAppShareModal } from "@/components/shared/whatsapp-share-modal";
 import { InvoicePdfData } from "@/lib/invoice-pdf";
+import { compareInvoicesByCheckOutDesc } from "@/lib/utils";
 import { Invoice, Booking, ReceiptDesignConfig } from "@/types";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -385,31 +386,6 @@ export default function InvoicesPage() {
     }
   };
 
-  const getInvoiceCheckInSortTime = (inv: any): number => {
-    const b = inv?.booking || inv;
-    if (b?.actualCheckInAt) {
-      const t = new Date(b.actualCheckInAt).getTime();
-      if (!isNaN(t)) return t;
-    }
-    if (b?.checkInDate) {
-      if (b?.checkInTime) {
-        const parsed = new Date(`${String(b.checkInDate).split("T")[0]} ${b.checkInTime}`);
-        if (!isNaN(parsed.getTime())) return parsed.getTime();
-      }
-      const t = new Date(b.checkInDate).getTime();
-      if (!isNaN(t)) return t;
-    }
-    if (inv?.invoiceDate) {
-      const t = new Date(inv.invoiceDate).getTime();
-      if (!isNaN(t)) return t;
-    }
-    if (inv?.createdAt) {
-      const t = new Date(inv.createdAt).getTime();
-      if (!isNaN(t)) return t;
-    }
-    return 0;
-  };
-
   const filteredHistoryItems = (historyData?.items || [])
     .filter((item: any) => {
       if (historyFilter === "ACTIVE" && item.isDeleted) return false;
@@ -424,7 +400,7 @@ export default function InvoicesPage() {
         item.roomNumber?.toLowerCase().includes(q)
       );
     })
-    .sort((a: any, b: any) => getInvoiceCheckInSortTime(b) - getInvoiceCheckInSortTime(a));
+    .sort(compareInvoicesByCheckOutDesc);
 
   const fetchInvoices = async () => {
     try {
@@ -437,7 +413,7 @@ export default function InvoicesPage() {
       });
       const sortedItems = (res.items || [])
         .slice()
-        .sort((a: any, b: any) => getInvoiceCheckInSortTime(b) - getInvoiceCheckInSortTime(a));
+        .sort(compareInvoicesByCheckOutDesc);
       setInvoices(sortedItems);
       setTotal(res.total);
       setTotalPages(res.totalPages);

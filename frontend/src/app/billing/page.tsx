@@ -49,6 +49,7 @@ import { ReceiptDocument } from "@/components/shared/receipt-document";
 import { WhatsAppIcon } from "@/lib/whatsapp";
 import { WhatsAppShareModal } from "@/components/shared/whatsapp-share-modal";
 import { InvoicePdfData } from "@/lib/invoice-pdf";
+import { compareInvoicesByCheckOutDesc } from "@/lib/utils";
 import { BillingComponentBreakdown, Item, ItemCategory, Invoice, Payment, ReceiptDesignConfig } from "@/types";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -572,11 +573,7 @@ export default function AutomaticBillingPage() {
       setCategories(Array.isArray(catList) ? catList : (catList as any)?.items || []);
       const sortedInvoices = (invRes?.items || (Array.isArray(invRes) ? invRes : []))
         .slice()
-        .sort((a: any, b: any) => {
-          const timeB = getBillingCheckInSortTime(b?.booking) || new Date(b?.invoiceDate || b?.createdAt || 0).getTime();
-          const timeA = getBillingCheckInSortTime(a?.booking) || new Date(a?.invoiceDate || a?.createdAt || 0).getTime();
-          return timeB - timeA;
-        });
+        .sort(compareInvoicesByCheckOutDesc);
       setInvoices(sortedInvoices);
       setPayments(payRes?.items || (Array.isArray(payRes) ? payRes : []));
     } catch (err: any) {

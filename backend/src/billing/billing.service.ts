@@ -230,8 +230,8 @@ export class BillingService {
         skip,
         take: limit,
         orderBy: [
-          { booking: { checkInDate: 'desc' } },
-          { invoiceDate: 'desc' },
+          { booking: { actualCheckOutAt: { sort: 'desc', nulls: 'last' } } },
+          { finalizedAt: { sort: 'desc', nulls: 'last' } },
           { createdAt: 'desc' },
         ],
         include: {
@@ -924,7 +924,11 @@ export class BillingService {
         },
         payments: true,
       },
-      orderBy: { createdAt: 'desc' },
+      orderBy: [
+        { booking: { actualCheckOutAt: { sort: 'desc', nulls: 'last' } } },
+        { finalizedAt: { sort: 'desc', nulls: 'last' } },
+        { createdAt: 'desc' },
+      ],
     });
 
     const enrichedInvoices = invoices.map((inv) => ({
@@ -938,6 +942,8 @@ export class BillingService {
       roomType: inv.booking?.room?.roomType?.name || 'Standard',
       checkInDate: inv.booking?.checkInDate || inv.invoiceDate,
       expectedCheckOutDate: inv.booking?.expectedCheckOutDate || inv.invoiceDate,
+      actualCheckOutAt: inv.booking?.actualCheckOutAt || null,
+      finalizedAt: inv.finalizedAt || null,
       numberOfNights: inv.booking?.numberOfNights || 1,
       roomRatePerNight: Number(inv.booking?.roomRatePerNight || 0),
       roomCharges: Number(inv.roomCharges),
