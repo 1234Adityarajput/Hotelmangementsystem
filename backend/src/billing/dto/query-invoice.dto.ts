@@ -18,6 +18,23 @@ export class QueryInvoiceDto {
   @IsOptional()
   search?: string;
 
+  @ApiPropertyOptional({ description: 'Filter by month (YYYY-MM or 1-12)' })
+  @IsString()
+  @IsOptional()
+  month?: string;
+
+  @ApiPropertyOptional({ description: 'Filter year when month is 1-12' })
+  @Type(() => Number)
+  @IsInt()
+  @Min(2000)
+  @IsOptional()
+  year?: number;
+
+  @ApiPropertyOptional({ description: 'Filter by specific date (YYYY-MM-DD)' })
+  @IsString()
+  @IsOptional()
+  date?: string;
+
   @ApiPropertyOptional({ default: 1 })
   @Type(() => Number)
   @IsInt()

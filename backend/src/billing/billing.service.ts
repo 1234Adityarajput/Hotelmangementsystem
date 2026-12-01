@@ -224,6 +224,34 @@ export class BillingService {
       ];
     }
 
+    if (query.date && /^\d{4}-\d{2}-\d{2}$/.test(query.date.trim())) {
+      const dateStr = query.date.trim();
+      const start = new Date(`${dateStr}T00:00:00.000Z`);
+      const end = new Date(`${dateStr}T23:59:59.999Z`);
+      if (!isNaN(start.getTime()) && !isNaN(end.getTime())) {
+        where.invoiceDate = { gte: start, lte: end };
+      }
+    } else if (query.month && query.month.trim()) {
+      const monthRaw = query.month.trim();
+      let y: number | undefined;
+      let m: number | undefined;
+
+      if (/^\d{4}-\d{1,2}$/.test(monthRaw)) {
+        const [yrStr, moStr] = monthRaw.split('-');
+        y = Number(yrStr);
+        m = Number(moStr);
+      } else {
+        m = Number(monthRaw);
+        y = query.year ? Number(query.year) : new Date().getFullYear();
+      }
+
+      if (y && m && m >= 1 && m <= 12) {
+        const start = new Date(Date.UTC(y, m - 1, 1, 0, 0, 0, 0));
+        const end = new Date(Date.UTC(y, m, 0, 23, 59, 59, 999));
+        where.invoiceDate = { gte: start, lte: end };
+      }
+    }
+
     const [items, total] = await Promise.all([
       this.prisma.invoice.findMany({
         where,

@@ -6,6 +6,9 @@ export const billingService = {
     status?: string;
     bookingId?: string;
     search?: string;
+    month?: string;
+    year?: number;
+    date?: string;
     page?: number;
     limit?: number;
   }): Promise<{

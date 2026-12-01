@@ -64,6 +64,9 @@ export default function InvoicesPage() {
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [statusFilter, setStatusFilter] = useState<string>("ALL");
+  const [selectedMonth, setSelectedMonth] = useState<string>("");
+  const [selectedYear, setSelectedYear] = useState<number>(new Date().getFullYear());
+  const [selectedDay, setSelectedDay] = useState<string>("");
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
   const [receiptDesign, setReceiptDesign] = useState<ReceiptDesignConfig>(defaultReceiptDesign);
@@ -402,12 +405,31 @@ export default function InvoicesPage() {
     })
     .sort(compareInvoicesByCheckOutDesc);
 
+  const daysInSelectedMonth = selectedMonth
+    ? new Date(selectedYear, Number(selectedMonth), 0).getDate()
+    : 31;
+
+  const yearOptions = Array.from(
+    new Set([2024, 2025, 2026, 2027, new Date().getFullYear(), new Date().getFullYear() + 1])
+  ).sort((a, b) => a - b);
+
   const fetchInvoices = async () => {
     try {
       setLoading(true);
+      const formattedDate =
+        selectedMonth && selectedDay
+          ? `${selectedYear}-${String(selectedMonth).padStart(2, "0")}-${String(selectedDay).padStart(2, "0")}`
+          : undefined;
+      const formattedMonth =
+        selectedMonth && !selectedDay
+          ? `${selectedYear}-${String(selectedMonth).padStart(2, "0")}`
+          : undefined;
+
       const res = await billingService.findAll({
         status: statusFilter !== "ALL" ? (statusFilter as any) : undefined,
         search: search || undefined,
+        month: formattedMonth,
+        date: formattedDate,
         page,
         limit: 15,
       });
@@ -426,10 +448,13 @@ export default function InvoicesPage() {
 
   useEffect(() => {
     fetchInvoices();
+  }, [page, statusFilter, search, selectedMonth, selectedYear, selectedDay]);
+
+  useEffect(() => {
     settingsService.getReceiptDesign().then((res) => {
       if (res) setReceiptDesign(res);
     }).catch(() => {});
-  }, [page, statusFilter, search]);
+  }, []);
 
   useEffect(() => {
     if (initialBookingId) {
@@ -608,39 +633,146 @@ export default function InvoicesPage() {
       </div>
 
       {/* Filter and Search Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 bg-white p-3 rounded-xl border border-[#E8DDD8] shadow-sm">
-        <div className="flex items-center gap-1.5 flex-wrap">
-          <span className="text-xs font-semibold text-[#82747A] mr-1">Status:</span>
-          {["ALL", "FINALIZED", "PARTIALLY_PAID", "PAID", "CANCELLED"].map((st) => (
-            <button
-              key={st}
-              onClick={() => {
-                setStatusFilter(st);
+      <div className="flex flex-col gap-3 bg-white p-3 rounded-xl border border-[#E8DDD8] shadow-sm">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-1.5 flex-wrap">
+            <span className="text-xs font-semibold text-[#82747A] mr-1">Status:</span>
+            {["ALL", "FINALIZED", "PARTIALLY_PAID", "PAID", "CANCELLED"].map((st) => (
+              <button
+                key={st}
+                onClick={() => {
+                  setStatusFilter(st);
+                  setPage(1);
+                }}
+                className={`px-2.5 py-1 rounded text-xs font-medium transition-colors ${
+                  statusFilter === st
+                    ? "bg-slate-900 text-white font-semibold"
+                    : "bg-[#F5F0EA] text-[#82747A] hover:bg-slate-100 border border-[#E8DDD8]"
+                }`}
+              >
+                {st}
+              </button>
+            ))}
+          </div>
+
+          <div className="relative w-full sm:w-64">
+            <Search className="w-3.5 h-3.5 text-[#8E7079] absolute left-2.5 top-2.5" />
+            <Input
+              type="text"
+              placeholder="Search invoice # or guest..."
+              value={search}
+              onChange={(e) => {
+                setSearch(e.target.value);
                 setPage(1);
               }}
-              className={`px-2.5 py-1 rounded text-xs font-medium transition-colors ${
-                statusFilter === st
-                  ? "bg-slate-900 text-white font-semibold"
-                  : "bg-[#F5F0EA] text-[#82747A] hover:bg-slate-100 border border-[#E8DDD8]"
-              }`}
-            >
-              {st}
-            </button>
-          ))}
+              className="pl-8 h-8 text-xs"
+            />
+          </div>
         </div>
 
-        <div className="relative w-64">
-          <Search className="w-3.5 h-3.5 text-[#8E7079] absolute left-2.5 top-2.5" />
-          <Input
-            type="text"
-            placeholder="Search invoice # or guest..."
-            value={search}
-            onChange={(e) => {
-              setSearch(e.target.value);
-              setPage(1);
-            }}
-            className="pl-8 h-8 text-xs"
-          />
+        {/* Month & Date Filter Row */}
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-2.5 border-t border-[#E8DDD8]/70">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-xs font-semibold text-[#82747A] flex items-center gap-1.5 mr-1">
+              <Calendar className="w-3.5 h-3.5 text-[#C4A06A]" />
+              <span>Month &amp; Date:</span>
+            </span>
+
+            {/* Month Selector */}
+            <select
+              value={selectedMonth}
+              onChange={(e) => {
+                setSelectedMonth(e.target.value);
+                setSelectedDay("");
+                setPage(1);
+              }}
+              aria-label="Filter by Month"
+              className="h-8 text-xs font-medium border border-[#E8DDD8] rounded-md px-2.5 bg-[#F5F0EA] text-[#59283A] focus:outline-none focus:ring-1 focus:ring-[#59283A]"
+            >
+              <option value="">All Months</option>
+              {MONTH_NAMES.map((name, idx) => (
+                <option key={name} value={String(idx + 1)}>
+                  {name}
+                </option>
+              ))}
+            </select>
+
+            {/* Year Selector */}
+            <select
+              value={selectedYear}
+              disabled={!selectedMonth}
+              onChange={(e) => {
+                setSelectedYear(Number(e.target.value));
+                setSelectedDay("");
+                setPage(1);
+              }}
+              aria-label="Filter by Year"
+              className="h-8 text-xs font-mono font-medium border border-[#E8DDD8] rounded-md px-2 bg-[#F5F0EA] text-[#59283A] disabled:opacity-50 disabled:cursor-not-allowed focus:outline-none focus:ring-1 focus:ring-[#59283A]"
+            >
+              {yearOptions.map((yr) => (
+                <option key={yr} value={yr}>
+                  {yr}
+                </option>
+              ))}
+            </select>
+
+            {/* Date (Day of Selected Month) Selector */}
+            <select
+              value={selectedDay}
+              disabled={!selectedMonth}
+              onChange={(e) => {
+                setSelectedDay(e.target.value);
+                setPage(1);
+              }}
+              aria-label="Filter by Date"
+              className="h-8 text-xs font-medium border border-[#E8DDD8] rounded-md px-2.5 bg-[#F5F0EA] text-[#59283A] disabled:opacity-50 disabled:cursor-not-allowed focus:outline-none focus:ring-1 focus:ring-[#59283A]"
+            >
+              <option value="">
+                {selectedMonth ? `All Dates (${MONTH_NAMES[Number(selectedMonth) - 1].slice(0, 3)})` : "Select Month First"}
+              </option>
+              {selectedMonth &&
+                Array.from({ length: daysInSelectedMonth }, (_, i) => i + 1).map((dayNum) => {
+                  const dd = String(dayNum).padStart(2, "0");
+                  const monthShort = MONTH_NAMES[Number(selectedMonth) - 1].slice(0, 3);
+                  return (
+                    <option key={dd} value={dd}>
+                      {dd} {monthShort} {selectedYear}
+                    </option>
+                  );
+                })}
+            </select>
+
+            {selectedMonth && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  setSelectedMonth("");
+                  setSelectedDay("");
+                  setPage(1);
+                }}
+                className="h-8 px-2.5 text-xs text-[#B54C44] hover:bg-[#F8E8E5] hover:text-[#963730]"
+              >
+                Clear Date Filter
+              </Button>
+            )}
+          </div>
+
+          <span className="text-[11px] text-[#82747A]">
+            {selectedMonth ? (
+              <>
+                Filtered:{" "}
+                <strong className="text-[#59283A]">
+                  {selectedDay ? `${selectedDay} ` : ""}
+                  {MONTH_NAMES[Number(selectedMonth) - 1]} {selectedYear}
+                </strong>{" "}
+                ({total} {total === 1 ? "invoice" : "invoices"})
+              </>
+            ) : (
+              <>Showing {total} total {total === 1 ? "invoice" : "invoices"}</>
+            )}
+          </span>
         </div>
       </div>
 
@@ -653,7 +785,9 @@ export default function InvoicesPage() {
             </div>
           ) : invoices.length === 0 ? (
             <div className="p-12 text-center text-xs text-[#8E7079]">
-              No invoices generated yet. Click &quot;Generate Invoice&quot; to bill a stay.
+              {selectedMonth || search || statusFilter !== "ALL"
+                ? "No invoices found for the selected filter."
+                : 'No invoices generated yet. Click "Generate Invoice" to bill a stay.'}
             </div>
           ) : (
             <table className="w-full text-xs text-left">
@@ -759,6 +893,92 @@ export default function InvoicesPage() {
                 ))}
               </tbody>
             </table>
+          )}
+
+          {/* Invoices Pagination Controls */}
+          {totalPages > 1 && (
+            <div className="p-3 sm:p-4 border-t border-[#E8DDD8] bg-[#FDFBF7] flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-[#82747A]">
+              <div className="flex items-center gap-2 font-medium">
+                <span>
+                  Showing{" "}
+                  <strong className="text-[#59283A]">
+                    {total === 0 ? 0 : (page - 1) * 15 + 1}
+                  </strong>
+                  –
+                  <strong className="text-[#59283A]">
+                    {Math.min(page * 15, total)}
+                  </strong>{" "}
+                  of <strong className="text-[#59283A]">{total}</strong> invoices
+                </span>
+                <span className="text-[#C4A06A]">•</span>
+                <span>
+                  Page <strong className="text-[#59283A]">{page}</strong> of{" "}
+                  <strong className="text-[#59283A]">{totalPages}</strong>
+                </span>
+              </div>
+
+              <div className="flex items-center gap-1.5 flex-wrap justify-center">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={page <= 1 || loading}
+                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                  className="h-8 px-2.5 border-[#E8DDD8] text-[#59283A] hover:bg-[#F5F0EA] disabled:opacity-40"
+                  title="Previous Page"
+                >
+                  <ChevronLeft className="w-4 h-4 mr-1 text-[#C4A06A]" />
+                  Prev
+                </Button>
+
+                <div className="flex items-center gap-1">
+                  {Array.from({ length: totalPages }, (_, i) => i + 1).map((p) => {
+                    if (
+                      totalPages > 7 &&
+                      p !== 1 &&
+                      p !== totalPages &&
+                      Math.abs(p - page) > 2
+                    ) {
+                      if (p === 2 || p === totalPages - 1) {
+                        return (
+                          <span key={p} className="px-1 text-slate-400">
+                            ...
+                          </span>
+                        );
+                      }
+                      return null;
+                    }
+
+                    const isActive = p === page;
+                    return (
+                      <button
+                        key={p}
+                        onClick={() => setPage(p)}
+                        disabled={loading}
+                        className={`min-w-8 h-8 px-2 text-xs font-semibold rounded-md transition-all ${
+                          isActive
+                            ? "bg-[#59283A] text-white shadow-xs"
+                            : "text-[#59283A] hover:bg-[#F5F0EA] border border-[#E8DDD8]"
+                        }`}
+                      >
+                        {p}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={page >= totalPages || loading}
+                  onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                  className="h-8 px-2.5 border-[#E8DDD8] text-[#59283A] hover:bg-[#F5F0EA] disabled:opacity-40"
+                  title="Next Page"
+                >
+                  Next
+                  <ChevronRight className="w-4 h-4 ml-1 text-[#C4A06A]" />
+                </Button>
+              </div>
+            </div>
           )}
         </CardContent>
       </Card>
