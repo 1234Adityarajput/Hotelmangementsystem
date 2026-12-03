@@ -128,9 +128,10 @@ export class RoomsService {
   }
 
   async create(dto: CreateRoomDto) {
-    const existing = await this.prisma.room.findUnique({ where: { roomNumber: dto.roomNumber.trim() } });
-    if (existing) {
-      throw new ConflictException(`Room number "${dto.roomNumber}" already exists`);
+    const roomNumberTrimmed = dto.roomNumber.trim();
+    const existing = await this.prisma.room.findUnique({ where: { roomNumber: roomNumberTrimmed } });
+    if (existing && existing.isActive) {
+      throw new ConflictException(`Room number "${roomNumberTrimmed}" already exists`);
     }
 
     const roomType = await this.prisma.roomType.findUnique({ where: { id: dto.roomTypeId } });
@@ -138,18 +139,27 @@ export class RoomsService {
       throw new NotFoundException(`Room type with ID ${dto.roomTypeId} not found`);
     }
 
-    const room = await this.prisma.room.create({
-      data: {
-        roomNumber: dto.roomNumber.trim(),
-        roomTypeId: dto.roomTypeId,
-        description: dto.description,
-        floor: dto.floor !== undefined ? dto.floor : 1,
-        pricePerNight: dto.pricePerNight,
-        roomStatus: dto.roomStatus || 'AVAILABLE',
-        isActive: dto.isActive !== undefined ? dto.isActive : true,
-      },
-      include: { roomType: true },
-    });
+    const roomData = {
+      roomNumber: roomNumberTrimmed,
+      roomTypeId: dto.roomTypeId,
+      description: dto.description,
+      floor: dto.floor !== undefined ? dto.floor : 1,
+      pricePerNight: dto.pricePerNight,
+      roomStatus: dto.roomStatus || 'AVAILABLE',
+      isActive: dto.isActive !== undefined ? dto.isActive : true,
+    };
+
+    // Reactivate soft-deleted room if it previously existed with isActive = false
+    const room = existing
+      ? await this.prisma.room.update({
+          where: { id: existing.id },
+          data: roomData,
+          include: { roomType: true },
+        })
+      : await this.prisma.room.create({
+          data: roomData,
+          include: { roomType: true },
+        });
 
     // Audit log
     await this.prisma.auditLog.create({
@@ -172,9 +182,21 @@ export class RoomsService {
     }
 
     if (dto.roomNumber && dto.roomNumber.trim() !== existing.roomNumber) {
-      const numberConflict = await this.prisma.room.findUnique({ where: { roomNumber: dto.roomNumber.trim() } });
+      const newRoomNumber = dto.roomNumber.trim();
+      const numberConflict = await this.prisma.room.findUnique({ where: { roomNumber: newRoomNumber } });
       if (numberConflict) {
-        throw new ConflictException(`Room number "${dto.roomNumber}" already exists`);
+        if (numberConflict.isActive) {
+          throw new ConflictException(`Room number "${newRoomNumber}" already exists`);
+        }
+        const conflictBookings = await this.prisma.booking.count({ where: { roomId: numberConflict.id } });
+        if (conflictBookings === 0) {
+          await this.prisma.room.delete({ where: { id: numberConflict.id } });
+        } else {
+          await this.prisma.room.update({
+            where: { id: numberConflict.id },
+            data: { roomNumber: `${numberConflict.roomNumber}_ARCHIVED_${numberConflict.id.slice(0, 6)}` },
+          });
+        }
       }
     }
 
