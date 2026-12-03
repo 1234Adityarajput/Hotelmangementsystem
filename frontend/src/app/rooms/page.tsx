@@ -653,8 +653,40 @@ export default function RoomsPage() {
     }
   };
 
-  // Display rooms (either available search result or full list)
-  const displayRooms = availableRoomsResult !== null ? availableRoomsResult : rooms;
+  const getRoomSeriesKey = (roomNumber: string): number => {
+    const match = String(roomNumber || "").trim().match(/^(\d+)/);
+    if (!match) return Number.MAX_SAFE_INTEGER;
+    const num = parseInt(match[1], 10);
+    if (num >= 100) return Math.floor(num / 100);
+    if (num >= 10) return Math.floor(num / 10);
+    return num;
+  };
+
+  // Display rooms (either available search result or full list), strictly ordered by room number series
+  const rawDisplayRooms = availableRoomsResult !== null ? availableRoomsResult : rooms;
+  const displayRooms = [...rawDisplayRooms].sort((a, b) => {
+    const seriesA = getRoomSeriesKey(a.roomNumber);
+    const seriesB = getRoomSeriesKey(b.roomNumber);
+    if (seriesA !== seriesB) return seriesA - seriesB;
+    return String(a.roomNumber).localeCompare(String(b.roomNumber), undefined, {
+      numeric: true,
+      sensitivity: "base",
+    });
+  });
+
+  const groupedRoomSeries = displayRooms.reduce<Array<{ seriesKey: string; rooms: Room[] }>>(
+    (acc, room) => {
+      const key = String(getRoomSeriesKey(room.roomNumber));
+      const lastGroup = acc[acc.length - 1];
+      if (lastGroup && lastGroup.seriesKey === key) {
+        lastGroup.rooms.push(room);
+      } else {
+        acc.push({ seriesKey: key, rooms: [room] });
+      }
+      return acc;
+    },
+    []
+  );
 
   return (
     <div className="space-y-6 max-w-[1700px] w-full mx-auto pb-12">
@@ -1072,8 +1104,13 @@ export default function RoomsPage() {
                   </Button>
                 </div>
               ) : (
-                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 xl:grid-cols-8 2xl:grid-cols-8 gap-2.5">
-                  {displayRooms.map((r) => {
+                <div className="space-y-3">
+                  {groupedRoomSeries.map((group) => (
+                    <div
+                      key={group.seriesKey}
+                      className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 xl:grid-cols-8 2xl:grid-cols-8 gap-2.5"
+                    >
+                      {group.rooms.map((r) => {
                     const isAvailable = r.roomStatus === "AVAILABLE";
                     const isOccupied = r.roomStatus === "OCCUPIED";
                     const isMaintenance = r.roomStatus === "MAINTENANCE";
@@ -1281,7 +1318,9 @@ export default function RoomsPage() {
                         </CardContent>
                       </Card>
                     );
-                  })}
+                      })}
+                    </div>
+                  ))}
                 </div>
               )}
             </>

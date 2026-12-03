@@ -32,7 +32,7 @@ export class RoomsService {
         where,
         skip,
         take: limit,
-        orderBy: [{ floor: 'asc' }, { roomNumber: 'asc' }],
+        orderBy: { roomNumber: 'asc' },
         include: {
           roomType: true,
           bookings: {
