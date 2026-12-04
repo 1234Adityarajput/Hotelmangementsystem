@@ -586,79 +586,72 @@ export class GuestsService {
 
     // 2. Safely clean up all relations and guest in an isolated transaction
     await this.prisma.$transaction(async (tx) => {
-      let triggerDisabled = false;
+      // Bypass primary-guest deletion trigger cleanly for this transaction without ALTER TABLE (avoids 25P02 abort)
+      await tx.$executeRawUnsafe(`SET LOCAL hotel.allow_guest_delete = 'on'`);
 
-      // Method A: Attempt to temporarily disable the trigger on booking_guests
-      try {
-        await tx.$executeRawUnsafe(
-          `ALTER TABLE "booking_guests" DISABLE TRIGGER trg_protect_primary_booking_guest`
-        );
-        triggerDisabled = true;
-      } catch (err) {
-        // Method B: Set local session bypass variable
-        try {
-          await tx.$executeRawUnsafe(`SET LOCAL hotel.allow_guest_delete = 'on'`);
-        } catch (_) {}
-      }
+      // Step 2A: Find all bookings where this guest is designated as primary guest
+      const bookings = await tx.booking.findMany({
+        where: { primaryGuestId: id },
+        select: { id: true, roomId: true, bookingStatus: true },
+      });
+      const bookingIds = bookings.map((b) => b.id);
+      const checkedInRoomIds = Array.from(
+        new Set(
+          bookings
+            .filter((b) => b.bookingStatus === 'CHECKED_IN' && b.roomId)
+            .map((b) => b.roomId)
+        )
+      );
 
-      try {
-        // Step 2A: Find all bookings where this guest is designated as primary guest
-        const bookings = await tx.booking.findMany({
-          where: { primaryGuestId: id },
-          select: { id: true },
+      if (bookingIds.length > 0) {
+        // Delete financial transactions
+        await tx.payment.deleteMany({
+          where: { bookingId: { in: bookingIds } },
         });
-        const bookingIds = bookings.map((b) => b.id);
 
-        if (bookingIds.length > 0) {
-          // Delete financial transactions
-          await tx.payment.deleteMany({
-            where: { bookingId: { in: bookingIds } },
-          });
+        // Delete invoices
+        await tx.invoice.deleteMany({
+          where: { bookingId: { in: bookingIds } },
+        });
 
-          // Delete invoices
-          await tx.invoice.deleteMany({
-            where: { bookingId: { in: bookingIds } },
-          });
+        // Delete booked items / POS charges
+        await tx.bookingItem.deleteMany({
+          where: { bookingId: { in: bookingIds } },
+        });
 
-          // Delete booked items / POS charges
-          await tx.bookingItem.deleteMany({
-            where: { bookingId: { in: bookingIds } },
-          });
-
-          // Delete booking guest junction records for these bookings
-          await tx.bookingGuest.deleteMany({
-            where: { bookingId: { in: bookingIds } },
-          });
-
-          // Delete the primary bookings
-          await tx.booking.deleteMany({
-            where: { id: { in: bookingIds } },
-          });
-        }
-
-        // Step 2B: Delete any remaining junction records where guest was an accompanying companion
+        // Delete booking guest junction records for these bookings
         await tx.bookingGuest.deleteMany({
-          where: { guestId: id },
+          where: { bookingId: { in: bookingIds } },
         });
 
-        // Step 2C: Delete guest KYC documents
-        await tx.guestDocument.deleteMany({
-          where: { guestId: id },
+        // Delete the primary bookings
+        await tx.booking.deleteMany({
+          where: { id: { in: bookingIds } },
         });
 
-        // Step 2D: Delete guest profile from active table
-        await tx.guest.delete({
-          where: { id },
-        });
-      } finally {
-        if (triggerDisabled) {
-          try {
-            await tx.$executeRawUnsafe(
-              `ALTER TABLE "booking_guests" ENABLE TRIGGER trg_protect_primary_booking_guest`
-            );
-          } catch (_) {}
+        // Release any rooms that were occupied by these deleted check-in stays
+        if (checkedInRoomIds.length > 0) {
+          await tx.room.updateMany({
+            where: { id: { in: checkedInRoomIds }, roomStatus: 'OCCUPIED' },
+            data: { roomStatus: 'AVAILABLE' },
+          });
         }
       }
+
+      // Step 2B: Delete any remaining junction records where guest was an accompanying companion
+      await tx.bookingGuest.deleteMany({
+        where: { guestId: id },
+      });
+
+      // Step 2C: Delete guest KYC documents
+      await tx.guestDocument.deleteMany({
+        where: { guestId: id },
+      });
+
+      // Step 2D: Delete guest profile from active table
+      await tx.guest.delete({
+        where: { id },
+      });
     });
 
     return {

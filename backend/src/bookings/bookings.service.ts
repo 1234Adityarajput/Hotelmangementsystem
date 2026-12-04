@@ -481,60 +481,40 @@ export class BookingsService {
 
     // 2. Safely clean up in isolated transaction with trigger bypass
     await this.prisma.$transaction(async (tx) => {
-      let triggerDisabled = false;
+      // Bypass primary-guest deletion trigger cleanly for this transaction without ALTER TABLE (avoids 25P02 abort)
+      await tx.$executeRawUnsafe(`SET LOCAL hotel.allow_guest_delete = 'on'`);
 
-      try {
-        await tx.$executeRawUnsafe(
-          `ALTER TABLE "booking_guests" DISABLE TRIGGER trg_protect_primary_booking_guest`
-        );
-        triggerDisabled = true;
-      } catch (err) {
-        try {
-          await tx.$executeRawUnsafe(`SET LOCAL hotel.allow_guest_delete = 'on'`);
-        } catch (_) {}
-      }
+      // A. Delete payments
+      await tx.payment.deleteMany({
+        where: { bookingId: id },
+      });
 
-      try {
-        // A. Delete payments
-        await tx.payment.deleteMany({
-          where: { bookingId: id },
+      // B. Delete invoices
+      await tx.invoice.deleteMany({
+        where: { bookingId: id },
+      });
+
+      // C. Delete booked items / POS charges
+      await tx.bookingItem.deleteMany({
+        where: { bookingId: id },
+      });
+
+      // D. Delete booking guests junction records
+      await tx.bookingGuest.deleteMany({
+        where: { bookingId: id },
+      });
+
+      // E. Delete the booking itself first (so protect_room_status_transitions allows releasing room)
+      await tx.booking.delete({
+        where: { id },
+      });
+
+      // F. If booking was CHECKED_IN, reset room to AVAILABLE
+      if (booking.bookingStatus === 'CHECKED_IN' && booking.roomId) {
+        await tx.room.updateMany({
+          where: { id: booking.roomId, roomStatus: 'OCCUPIED' },
+          data: { roomStatus: 'AVAILABLE' },
         });
-
-        // B. Delete invoices
-        await tx.invoice.deleteMany({
-          where: { bookingId: id },
-        });
-
-        // C. Delete booked items / POS charges
-        await tx.bookingItem.deleteMany({
-          where: { bookingId: id },
-        });
-
-        // D. Delete booking guests junction records
-        await tx.bookingGuest.deleteMany({
-          where: { bookingId: id },
-        });
-
-        // E. If booking was CHECKED_IN, reset room to AVAILABLE
-        if (booking.bookingStatus === 'CHECKED_IN' && booking.roomId) {
-          await tx.room.update({
-            where: { id: booking.roomId },
-            data: { roomStatus: 'AVAILABLE' },
-          });
-        }
-
-        // F. Delete the booking itself
-        await tx.booking.delete({
-          where: { id },
-        });
-      } finally {
-        if (triggerDisabled) {
-          try {
-            await tx.$executeRawUnsafe(
-              `ALTER TABLE "booking_guests" ENABLE TRIGGER trg_protect_primary_booking_guest`
-            );
-          } catch (_) {}
-        }
       }
     });
 
