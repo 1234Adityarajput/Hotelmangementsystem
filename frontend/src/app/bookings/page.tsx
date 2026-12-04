@@ -62,6 +62,7 @@ export default function BookingsPage() {
   const [cancelModalOpen, setCancelModalOpen] = useState(false);
   const [cancelReason, setCancelReason] = useState("");
   const [cancelCount, setCancelCount] = useState<number>(1);
+  const [cancelCountInput, setCancelCountInput] = useState<string>("1");
   const [selectedCancelIds, setSelectedCancelIds] = useState<string[]>([]);
 
   // Catalog data for modal
@@ -99,12 +100,13 @@ export default function BookingsPage() {
     checkInTime: "12:00 PM",
     expectedCheckOutDate: defaultCheckOut,
     expectedCheckOutTime: "11:00 AM",
-    numberOfGuests: 1,
-    roomRatePerNight: 2000,
-    advanceAmount: 0,
+    numberOfGuests: "1",
+    roomRatePerNight: "2000",
+    advanceAmount: "",
     advancePaymentMethod: "CASH" as "CASH" | "UPI" | "BANK_TRANSFER" | "OTHER",
     notes: "",
   });
+  const [numberOfRoomsInput, setNumberOfRoomsInput] = useState<string>("1");
 
   const sortRoomsNumerically = (list: Room[]) =>
     list.slice().sort((a, b) =>
@@ -185,13 +187,14 @@ export default function BookingsPage() {
 
       const initialRooms = syncSelectedRoomsCount(1, sortedAvail, []);
       setSelectedRoomIds(initialRooms);
+      setNumberOfRoomsInput("1");
 
       setBookingForm((prev) => ({
         ...prev,
         primaryGuestId: prev.primaryGuestId || gRes.items[0]?.id || "",
         numberOfRooms: 1,
         roomId: initialRooms[0] || "",
-        roomRatePerNight: sortedAvail[0] ? Number(sortedAvail[0].pricePerNight) : prev.roomRatePerNight,
+        roomRatePerNight: sortedAvail[0] ? String(Number(sortedAvail[0].pricePerNight)) : prev.roomRatePerNight,
       }));
 
       setCreateModalOpen(true);
@@ -219,20 +222,33 @@ export default function BookingsPage() {
         const nextCount = Math.max(1, Math.min(bookingForm.numberOfRooms, sortedAvail.length || 1));
         const nextSelected = syncSelectedRoomsCount(nextCount, sortedAvail, selectedRoomIds);
         setSelectedRoomIds(nextSelected);
+        setNumberOfRoomsInput(String(nextCount));
         const firstRoom = sortedAvail.find((r) => r.id === nextSelected[0]) || sortedAvail[0];
         setBookingForm((prev) => ({
           ...prev,
           numberOfRooms: nextCount,
           roomId: nextSelected[0] || "",
-          roomRatePerNight: firstRoom ? Number(firstRoom.pricePerNight) : prev.roomRatePerNight,
+          roomRatePerNight: firstRoom ? String(Number(firstRoom.pricePerNight)) : prev.roomRatePerNight,
         }));
       } catch (_) {}
     }
   };
 
-  const handleNumberOfRoomsChange = (rawCount: number) => {
+  const handleNumberOfRoomsChange = (rawVal: string) => {
+    const cleaned = rawVal.replace(/^0+(?=\d)/, "");
+    setNumberOfRoomsInput(cleaned);
+    if (cleaned === "") {
+      return;
+    }
+    const parsed = parseInt(cleaned, 10);
+    if (isNaN(parsed) || parsed < 1) {
+      return;
+    }
     const maxAvail = Math.max(1, availableRooms.length);
-    const clamped = Math.max(1, Math.min(isNaN(rawCount) ? 1 : rawCount, maxAvail));
+    const clamped = Math.max(1, Math.min(parsed, maxAvail));
+    if (parsed > maxAvail) {
+      setNumberOfRoomsInput(String(clamped));
+    }
     const nextSelected = syncSelectedRoomsCount(clamped, availableRooms, selectedRoomIds);
     setSelectedRoomIds(nextSelected);
     const firstRoom = availableRooms.find((r) => r.id === nextSelected[0]);
@@ -240,7 +256,7 @@ export default function BookingsPage() {
       ...prev,
       numberOfRooms: clamped,
       roomId: nextSelected[0] || "",
-      roomRatePerNight: firstRoom ? Number(firstRoom.pricePerNight) : prev.roomRatePerNight,
+      roomRatePerNight: firstRoom ? String(Number(firstRoom.pricePerNight)) : prev.roomRatePerNight,
     }));
   };
 
@@ -248,6 +264,10 @@ export default function BookingsPage() {
     e.preventDefault();
     if (!bookingForm.primaryGuestId) {
       toast.error("Please select a primary guest");
+      return;
+    }
+    if (!numberOfRoomsInput || parseInt(numberOfRoomsInput, 10) < 1) {
+      toast.error("Please enter a valid number of rooms");
       return;
     }
     const targetRooms = selectedRoomIds.filter(Boolean);
@@ -268,6 +288,9 @@ export default function BookingsPage() {
       setSubmitting(true);
       await bookingsService.create({
         ...bookingForm,
+        numberOfGuests: Math.max(1, Number(bookingForm.numberOfGuests || 1)),
+        roomRatePerNight: Number(bookingForm.roomRatePerNight || 0),
+        advanceAmount: Number(bookingForm.advanceAmount || 0),
         roomId: targetRooms[0],
         roomIds: targetRooms,
         numberOfRooms: bookingForm.numberOfRooms,
@@ -295,15 +318,26 @@ export default function BookingsPage() {
       : booking.bookingStatus === "RESERVED"
       ? [booking]
       : [];
-    const defaultCount = reservedList.length;
-    setCancelCount(defaultCount || 1);
+    const defaultCount = reservedList.length || 1;
+    setCancelCount(defaultCount);
+    setCancelCountInput(String(defaultCount));
     setSelectedCancelIds(reservedList.map((r) => r.id));
     setCancelModalOpen(true);
   };
 
-  const handleCancelCountInput = (rawVal: number, reservedList: Booking[]) => {
+  const handleCancelCountInput = (rawVal: string, reservedList: Booking[]) => {
+    const cleaned = rawVal.replace(/^0+(?=\d)/, "");
+    setCancelCountInput(cleaned);
+    if (cleaned === "") {
+      return;
+    }
+    const parsed = parseInt(cleaned, 10);
+    if (isNaN(parsed) || parsed < 1) return;
     const maxCount = Math.max(1, reservedList.length);
-    const clamped = Math.max(1, Math.min(isNaN(rawVal) ? 1 : rawVal, maxCount));
+    const clamped = Math.max(1, Math.min(parsed, maxCount));
+    if (parsed > maxCount) {
+      setCancelCountInput(String(clamped));
+    }
     setCancelCount(clamped);
     setSelectedCancelIds(reservedList.slice(0, clamped).map((r) => r.id));
   };
@@ -314,6 +348,7 @@ export default function BookingsPage() {
         ? prev.filter((id) => id !== bookingId)
         : [...prev, bookingId];
       setCancelCount(next.length);
+      setCancelCountInput(next.length > 0 ? String(next.length) : "");
       return next;
     });
   };
@@ -1133,8 +1168,15 @@ export default function BookingsPage() {
                     min={1}
                     max={Math.max(1, availableRooms.length)}
                     required
-                    value={bookingForm.numberOfRooms}
-                    onChange={(e) => handleNumberOfRoomsChange(Number(e.target.value))}
+                    placeholder="1"
+                    value={numberOfRoomsInput}
+                    onChange={(e) => handleNumberOfRoomsChange(e.target.value)}
+                    onBlur={() => {
+                      const parsed = parseInt(numberOfRoomsInput, 10);
+                      if (!numberOfRoomsInput || isNaN(parsed) || parsed < 1) {
+                        setNumberOfRoomsInput(String(bookingForm.numberOfRooms || 1));
+                      }
+                    }}
                     className="h-8 text-xs font-mono"
                   />
                 </div>
@@ -1158,7 +1200,7 @@ export default function BookingsPage() {
                       setBookingForm({
                         ...bookingForm,
                         roomId: newId,
-                        roomRatePerNight: sel ? Number(sel.pricePerNight) : bookingForm.roomRatePerNight,
+                        roomRatePerNight: sel ? String(Number(sel.pricePerNight)) : bookingForm.roomRatePerNight,
                       });
                     }}
                     className="w-full h-8 text-xs border border-[#E8DDD8] rounded-md px-2 bg-white font-mono"
@@ -1239,8 +1281,14 @@ export default function BookingsPage() {
                   <Input
                     type="number"
                     min="0"
+                    placeholder="0"
                     value={bookingForm.roomRatePerNight}
-                    onChange={(e) => setBookingForm({ ...bookingForm, roomRatePerNight: Number(e.target.value) })}
+                    onChange={(e) =>
+                      setBookingForm({
+                        ...bookingForm,
+                        roomRatePerNight: e.target.value.replace(/^0+(?=\d)/, ""),
+                      })
+                    }
                     className="h-8 text-xs font-mono"
                   />
                 )}
@@ -1252,8 +1300,20 @@ export default function BookingsPage() {
                   type="number"
                   min="1"
                   max="100"
+                  placeholder="1"
                   value={bookingForm.numberOfGuests}
-                  onChange={(e) => setBookingForm({ ...bookingForm, numberOfGuests: Number(e.target.value) })}
+                  onChange={(e) =>
+                    setBookingForm({
+                      ...bookingForm,
+                      numberOfGuests: e.target.value.replace(/^0+(?=\d)/, ""),
+                    })
+                  }
+                  onBlur={() => {
+                    const parsed = parseInt(bookingForm.numberOfGuests, 10);
+                    if (!bookingForm.numberOfGuests || isNaN(parsed) || parsed < 1) {
+                      setBookingForm((prev) => ({ ...prev, numberOfGuests: "1" }));
+                    }
+                  }}
                   className="h-8 text-xs"
                 />
               </div>
@@ -1267,8 +1327,14 @@ export default function BookingsPage() {
                   type="number"
                   min="0"
                   step="any"
+                  placeholder="0"
                   value={bookingForm.advanceAmount}
-                  onChange={(e) => setBookingForm({ ...bookingForm, advanceAmount: Number(e.target.value) })}
+                  onChange={(e) =>
+                    setBookingForm({
+                      ...bookingForm,
+                      advanceAmount: e.target.value.replace(/^0+(?=\d)/, ""),
+                    })
+                  }
                   className="h-8 text-xs font-mono"
                 />
               </div>
@@ -1383,8 +1449,15 @@ export default function BookingsPage() {
                             type="number"
                             min={1}
                             max={reservedList.length}
-                            value={cancelCount || ""}
-                            onChange={(e) => handleCancelCountInput(Number(e.target.value), reservedList)}
+                            placeholder="1"
+                            value={cancelCountInput}
+                            onChange={(e) => handleCancelCountInput(e.target.value, reservedList)}
+                            onBlur={() => {
+                              const parsed = parseInt(cancelCountInput, 10);
+                              if (!cancelCountInput || isNaN(parsed) || parsed < 1) {
+                                setCancelCountInput(String(selectedCancelIds.length || cancelCount || 1));
+                              }
+                            }}
                             className="h-8 text-xs font-mono"
                           />
                         </div>
@@ -1392,7 +1465,7 @@ export default function BookingsPage() {
                           type="button"
                           variant="outline"
                           size="sm"
-                          onClick={() => handleCancelCountInput(reservedList.length, reservedList)}
+                          onClick={() => handleCancelCountInput(String(reservedList.length), reservedList)}
                           className="h-8 text-[11px] border-[#E8DDD8] text-[#59283A]"
                         >
                           Select All ({reservedList.length})
