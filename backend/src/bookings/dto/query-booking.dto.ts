@@ -36,4 +36,9 @@ export class QueryBookingDto {
   @Min(1)
   @IsOptional()
   limit?: number = 20;
+
+  @ApiPropertyOptional({ description: 'Group multi-room reservations into single summary rows' })
+  @IsString()
+  @IsOptional()
+  grouped?: string;
 }

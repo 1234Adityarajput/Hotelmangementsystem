@@ -2,7 +2,15 @@ import { apiClient } from "@/lib/api-client";
 import { ApiResponse, Booking } from "@/types";
 
 export const bookingsService = {
-  async findAll(params?: { status?: string; roomId?: string; guestId?: string; search?: string; page?: number; limit?: number }): Promise<{
+  async findAll(params?: {
+    status?: string;
+    roomId?: string;
+    guestId?: string;
+    search?: string;
+    page?: number;
+    limit?: number;
+    grouped?: string;
+  }): Promise<{
     items: Booking[];
     total: number;
     page: number;
@@ -28,13 +36,19 @@ export const bookingsService = {
     return res.data.data;
   },
 
-  async cancel(id: string, reason?: string): Promise<Booking> {
-    const res = await apiClient.patch<ApiResponse<Booking>>(`/bookings/${id}/cancel`, { reason });
+  async cancel(
+    id: string,
+    payload?: string | { reason?: string; bookingIds?: string[]; cancelCount?: number },
+  ): Promise<any> {
+    const body = typeof payload === "string" ? { reason: payload } : payload || {};
+    const res = await apiClient.patch<ApiResponse<any>>(`/bookings/${id}/cancel`, body);
     return res.data.data;
   },
 
-  async remove(id: string): Promise<{ success: boolean; message: string; bookingNumber: string }> {
-    const res = await apiClient.delete<ApiResponse<any>>(`/bookings/${id}`);
+  async remove(id: string, scope?: string): Promise<{ success: boolean; message: string; bookingNumber: string }> {
+    const res = await apiClient.delete<ApiResponse<any>>(`/bookings/${id}`, {
+      params: scope ? { scope } : undefined,
+    });
     return res.data.data;
   },
 

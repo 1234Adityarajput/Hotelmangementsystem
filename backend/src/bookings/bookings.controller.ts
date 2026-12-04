@@ -4,6 +4,7 @@ import { BookingsService } from './bookings.service';
 import { CreateBookingDto } from './dto/create-booking.dto';
 import { UpdateBookingDto } from './dto/update-booking.dto';
 import { QueryBookingDto } from './dto/query-booking.dto';
+import { CancelBookingDto } from './dto/cancel-booking.dto';
 
 @ApiTags('Bookings')
 @ApiBearerAuth('JWT-auth')
@@ -42,14 +43,14 @@ export class BookingsController {
   }
 
   @Patch(':id/cancel')
-  @ApiOperation({ summary: 'Cancel a reservation' })
-  async cancel(@Param('id') id: string, @Body('reason') reason?: string) {
-    return this.bookingsService.cancel(id, reason);
+  @ApiOperation({ summary: 'Cancel a reservation or selected rooms in a group reservation' })
+  async cancel(@Param('id') id: string, @Body() dto: CancelBookingDto) {
+    return this.bookingsService.cancel(id, dto);
   }
 
   @Delete(':id')
   @ApiOperation({ summary: 'Delete reservation and archive record in audit history' })
-  async remove(@Param('id') id: string) {
-    return this.bookingsService.remove(id);
+  async remove(@Param('id') id: string, @Query('scope') scope?: string) {
+    return this.bookingsService.remove(id, scope);
   }
 }

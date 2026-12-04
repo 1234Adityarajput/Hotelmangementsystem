@@ -1,4 +1,4 @@
-import { IsString, IsNotEmpty, IsOptional, IsNumber, Min, IsArray, IsDateString } from 'class-validator';
+import { IsString, IsNotEmpty, IsOptional, IsNumber, Min, IsArray, IsDateString, IsObject } from 'class-validator';
 import { Type } from 'class-transformer';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
@@ -8,10 +8,28 @@ export class CreateBookingDto {
   @IsNotEmpty()
   primaryGuestId: string;
 
-  @ApiProperty({ example: 'uuid-of-room' })
+  @ApiPropertyOptional({ example: 'uuid-of-room' })
   @IsString()
-  @IsNotEmpty()
-  roomId: string;
+  @IsOptional()
+  roomId?: string;
+
+  @ApiPropertyOptional({ example: ['uuid-of-room-1', 'uuid-of-room-2'], type: [String] })
+  @IsArray()
+  @IsString({ each: true })
+  @IsOptional()
+  roomIds?: string[];
+
+  @ApiPropertyOptional({ example: 2, default: 1 })
+  @Type(() => Number)
+  @IsNumber()
+  @Min(1)
+  @IsOptional()
+  numberOfRooms?: number;
+
+  @ApiPropertyOptional({ description: 'Optional per-room nightly rate overrides keyed by roomId' })
+  @IsObject()
+  @IsOptional()
+  roomRates?: Record<string, number>;
 
   @ApiProperty({ example: '2026-12-01' })
   @IsDateString()

@@ -308,6 +308,20 @@ export interface Booking {
   bookingItems?: any[];
   payments?: Payment[];
   invoices?: Invoice[];
+
+  // Multi-room group metadata (returned when grouped=true or findOne on a group booking)
+  isGroup?: boolean;
+  groupCode?: string | null;
+  totalRooms?: number;
+  groupStatus?: string;
+  cleanNotes?: string;
+  totalAdvanceAmount?: number;
+  reservedRooms?: Booking[];
+  checkedInRooms?: Booking[];
+  checkedOutRooms?: Booking[];
+  cancelledRooms?: Booking[];
+  activeRooms?: Booking[];
+  groupBookings?: Booking[];
 }
 
 export interface ItemCategory {
